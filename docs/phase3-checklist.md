@@ -1270,3 +1270,22 @@ C 是**独立子进程**，段错误炸不到 App，杀掉进程就停。Python 
 - **不含第三方包**（numpy/matplotlib 未装）；需要时在 `chaquopy { pip { install("numpy") } }` 里加，体积会再涨；
 - Python 版本由 Chaquopy 决定（当前 3.10）；
 - 进程内运行，脚本里 `os._exit()` 之类会直接结束 App —— 这类写法在文档里注明避免。
+### 1.1.1：Python 报错也要能点、能懂
+
+C 的报错是 `file:line: error: msg` 一行，直接就能定位；Python 的 traceback 是多行的：
+
+```
+Traceback (most recent call last):
+  File "main.py", line 8, in f
+    return 1 / 0
+ZeroDivisionError: division by zero
+```
+
+所以加了一个**有状态**的解析器 `PythonDiagnosticParser`：记住最后一个 `File "...", line N`，
+遇到末尾的异常行时才合成一条诊断 —— 于是 Python 的报错和 C 一样**能点击跳到对应行**，
+并附中文解释（除零、未定义名字、缩进、下标越界、字典无键、找不到模块…18 类）。
+
+另外修了补全的语言错配：之前 Python 文件里敲 `pri` 会提示 C 的 `printf`，
+现在按文件语言选词表（Python 给 `print` + `def/for/if/main` 等片段）。
+
+测试：新增 9 个（traceback 解析 7 + 补全语言切换 2），合计 **197 个**。

@@ -120,7 +120,9 @@ List<CompletionItem> suggestCompletions(
   String text,
   int caret, {
   int limit = 6,
+  List<CompletionItem>? catalog,
 }) {
+  final List<CompletionItem> source = catalog ?? cCompletions;
   final int start = wordPrefixStart(text, caret);
   if (start < 0) {
     return const <CompletionItem>[];
@@ -133,7 +135,7 @@ List<CompletionItem> suggestCompletions(
   final String lower = prefix.toLowerCase();
   final List<CompletionItem> exactPrefix = <CompletionItem>[];
   final List<CompletionItem> contains = <CompletionItem>[];
-  for (final CompletionItem item in cCompletions) {
+  for (final CompletionItem item in source) {
     final String label = item.label.toLowerCase();
     if (label.startsWith(lower)) {
       exactPrefix.add(item);
@@ -192,3 +194,38 @@ int _caretInsideInsert(String insert) {
   }
   return insert.length;
 }
+/// Python 常用关键字 / 内置 / 标准库片段。
+const List<CompletionItem> pythonCompletions = <CompletionItem>[
+  CompletionItem(label: 'print', insert: 'print()', detail: '内置'),
+  CompletionItem(label: 'input', insert: 'input()', detail: '内置'),
+  CompletionItem(label: 'len', insert: 'len()', detail: '内置'),
+  CompletionItem(label: 'range', insert: 'range()', detail: '内置'),
+  CompletionItem(label: 'int', insert: 'int()', detail: '内置'),
+  CompletionItem(label: 'float', insert: 'float()', detail: '内置'),
+  CompletionItem(label: 'str', insert: 'str()', detail: '内置'),
+  CompletionItem(label: 'list', insert: 'list()', detail: '内置'),
+  CompletionItem(label: 'dict', insert: 'dict()', detail: '内置'),
+  CompletionItem(label: 'sum', insert: 'sum()', detail: '内置'),
+  CompletionItem(label: 'abs', insert: 'abs()', detail: '内置'),
+  CompletionItem(label: 'round', insert: 'round()', detail: '内置'),
+  CompletionItem(label: 'sorted', insert: 'sorted()', detail: '内置'),
+  CompletionItem(label: 'enumerate', insert: 'enumerate()', detail: '内置'),
+  CompletionItem(label: 'zip', insert: 'zip()', detail: '内置'),
+  CompletionItem(label: 'if', insert: 'if :\n    ', detail: '语法', isSnippet: true),
+  CompletionItem(label: 'for', insert: 'for i in range():\n    ', detail: '循环', isSnippet: true),
+  CompletionItem(label: 'while', insert: 'while :\n    ', detail: '循环', isSnippet: true),
+  CompletionItem(label: 'def', insert: 'def name():\n    ', detail: '函数', isSnippet: true),
+  CompletionItem(label: 'class', insert: 'class Name:\n    def __init__(self):\n        ', detail: '类', isSnippet: true),
+  CompletionItem(label: 'import', insert: 'import ', detail: '模块'),
+  CompletionItem(label: 'from', insert: 'from  import ', detail: '模块'),
+  CompletionItem(label: 'math', insert: 'import math\n', detail: '标准库'),
+  CompletionItem(label: 'random', insert: 'import random\n', detail: '标准库'),
+  CompletionItem(label: 'sqrt', insert: 'math.sqrt()', detail: 'math'),
+  CompletionItem(label: 'pi', insert: 'math.pi', detail: 'math'),
+  CompletionItem(label: 'try', insert: 'try:\n    \nexcept Exception as e:\n    print(e)', detail: '异常', isSnippet: true),
+  CompletionItem(label: 'main', insert: 'def main():\n    pass\n\n\nif __name__ == "__main__":\n    main()\n', detail: '程序骨架', isSnippet: true),
+];
+
+/// 按语言给出候选词表。
+List<CompletionItem> catalogFor(String? languageName) =>
+    languageName == 'python' ? pythonCompletions : cCompletions;

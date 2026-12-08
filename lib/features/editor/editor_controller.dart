@@ -10,6 +10,7 @@ import '../../data/models/run_result.dart';
 import '../../data/models/source_file.dart';
 import '../../data/repositories/project_repository.dart';
 import '../../runtime/compile_diagnostic.dart';
+import '../../runtime/python_diagnostic.dart';
 import '../../core/text/undo_stack.dart';
 import '../../runtime/runtime_engine.dart';
 import 'highlight/code_palette.dart';
@@ -552,6 +553,9 @@ class EditorController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Python 的 traceback 跨多行，需要保持状态的解析器；每次运行重置。
+  final PythonDiagnosticParser _pythonParser = PythonDiagnosticParser();
+
   void _handleChunk(String chunk) {
     final List<String> lines = chunk.split('\n');
     for (final String line in lines) {
@@ -560,7 +564,10 @@ class EditorController extends ChangeNotifier {
       }
 
       // 编译诊断：解析成结构化信息（能点、能跳行），并附一条中文提示
-      final CompileDiagnostic? diagnostic = CompileDiagnosticParser.parseLine(line);
+      final CompileDiagnostic? diagnostic =
+          activeFile.language == ProgramLanguage.python
+              ? _pythonParser.parseLine(line)
+              : CompileDiagnosticParser.parseLine(line);
       if (diagnostic != null) {
         _console.add(ConsoleMessage(
           text: line.trimRight(),

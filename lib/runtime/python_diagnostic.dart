@@ -1,0 +1,99 @@
+/// Python 报错（traceback）解析：把 `File "x.py", line N` 变成可点击跳行的诊断。
+///
+/// 与 C 的差别：C 的报错本身就是 `file:line: error: msg` 一行；
+/// Python 的 traceback 是「多行 + 最后一行的异常类型」，所以要两段式：
+/// 记下最后一个 `File "...", line N`，再和末尾的 `XxxError: msg` 配对。
+library;
+
+import 'compile_diagnostic.dart';
+
+/// Python 常见异常的「人话」解释。
+const Map<String, String> _pythonHints = <String, String>{
+  'SyntaxError': '语法错误：检查这一行的括号、引号、冒号是否配对；'
+      'Python 对缩进和符号很敏感。',
+  'IndentationError': '缩进不一致：同一层代码的空格数要相同（建议统一 4 个空格，'
+      '不要混用 Tab）。',
+  'TabError': 'Tab 和空格混用：把这一行的缩进改成纯空格。',
+  'NameError': '用了未定义的名字：检查拼写，或先给它赋值 / import。',
+  'UnboundLocalError': '变量在赋值前就被使用：函数里用到它之前要赋值。',
+  'TypeError': '类型不匹配：常见于把字符串和数字相加、或少传/多传参数。',
+  'ValueError': '值的范围不对：例如 int("abc")、range 参数为负。',
+  'ZeroDivisionError': '除以 0：先判断除数不为 0。',
+  'IndexError': '下标越界：列表长度为 n 时，合法下标是 0..n-1。',
+  'KeyError': '字典里没有这个键：用 dict.get(k) 或先判断 k in dict。',
+  'AttributeError': '对象没有这个属性/方法：检查名字拼写，或对象类型不对。',
+  'ModuleNotFoundError': '找不到模块：名字拼错，或该第三方库未随 App 打包'
+      '（本项目只内置标准库）。',
+  'ImportError': '导入失败：检查模块名，或该库未内置。',
+  'RecursionError': '递归太深：检查递归的终止条件。',
+  'FileNotFoundError': '文件不存在：平板上的路径与电脑不同，'
+      '建议用相对路径或先确认文件已创建。',
+  'AssertionError': 'assert 断言失败：说明程序走到了不该到的分支。',
+  'StopIteration': '迭代器已耗尽：检查 next() 的用法。',
+  'RuntimeError': '运行时错误：看具体信息，常见于改了正在遍历的集合。',
+};
+
+/// traceback 里对某一帧的记录。
+class _Frame {
+  const _Frame(this.file, this.line, this.function);
+
+  final String file;
+  final int line;
+  final String? function;
+}
+
+
+/// 有状态的解析器：一个 traceback 由多行组成，必须记住最后一帧。
+class PythonDiagnosticParser {
+  _Frame? _lastFrame;
+
+  /// 喂入一行；如果这一行是「异常类型行」，返回完整诊断。
+  CompileDiagnostic? parseLine(String line) {
+    final String text = line.trimRight();
+    if (text.isEmpty) {
+      return null;
+    }
+
+    // 帧：  File "/data/.../main.py", line 7, in <module>
+    final RegExpMatch? frameMatch =
+        RegExp(r'File "([^"]+)", line (\d+)(?:, in (.+))?').firstMatch(text);
+    if (frameMatch != null) {
+      _lastFrame = _Frame(
+        frameMatch.group(1)!,
+        int.parse(frameMatch.group(2)!),
+        frameMatch.group(3)?.trim(),
+      );
+      return null;
+    }
+
+    // 异常行：ZeroDivisionError: division by zero
+    final RegExpMatch? exc =
+        RegExp(r'^([A-Za-z_][A-Za-z0-9_.]*)(?::\s*(.*))?$').firstMatch(text);
+    if (exc == null) {
+      return null;
+    }
+    final String typeName = exc.group(1)!.split('.').last;
+    // 只认「以 Error/Exception/Warning/Interrupt/SystemExit」结尾的，避免把普通输出当异常
+    if (!RegExp(r'(Error|Exception|Warning|Interrupt|SystemExit)$')
+        .hasMatch(typeName)) {
+      return null;
+    }
+
+    final String message = (exc.group(2) ?? '').trim();
+    final _Frame? where = _lastFrame;
+    if (where == null) {
+      return null; // 没有位置信息（例如 import 阶段），不做跳转
+    }
+    _lastFrame = null;
+
+    return CompileDiagnostic(
+      severity: DiagnosticSeverity.error,
+      message: message.isEmpty ? typeName : '$typeName: $message',
+      file: where.file,
+      line: where.line,
+      column: null,
+      hint: _pythonHints[typeName] ??
+          'Python 抛出了 $typeName：结合上面的代码行看一下具体值。',
+    );
+  }
+}
