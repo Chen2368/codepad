@@ -1289,3 +1289,39 @@ ZeroDivisionError: division by zero
 现在按文件语言选词表（Python 给 `print` + `def/for/if/main` 等片段）。
 
 测试：新增 9 个（traceback 解析 7 + 补全语言切换 2），合计 **197 个**。
+### 1.1.2：把 input() 修通（一个只有真机才会暴露的坑）
+
+Chaquopy 里 Kotlin 对象传进 Python 后，**不能当函数直接调用**。原来 `_Reader` 是这么写的：
+
+```python
+line = self._read_line()        # ✗ TypeError: 'PyInput' object is not callable
+```
+
+改成按方法名调用就对了：
+
+```python
+line = self._read_line.readLine()   # ✓
+```
+
+同一个改动里还把命令行参数改成传 `ArrayList`（Python 侧 `list(argv or [])` 能直接用），
+并给 `PythonDiagnosticParser` 加了 `reset()`——它是有状态的，上一次运行留下的帧会让
+下一次的报错跳到**上一次**的行号上去。
+
+为了不再靠「装到平板上试试」来发现这类问题，新增 `scripts/python-runner-test.py`：
+在桌面 Python 上用一个**方法只有 `readLine()`、对象本身不可调用**的假对象模拟 Kotlin 侧，
+直接跑 `codepad_runner.run()`，覆盖 11 个用例：
+
+| 用例 | 验证点 |
+| --- | --- |
+| print / 退出码 | 0 正常，输出完整 |
+| input() 取值 | 走 `readLine()`（这条就是那个 bug 的回归测试） |
+| input() 遇 EOF | 抛 EOFError，退出码 1 |
+| 未捕获异常 | 退出码 1，traceback 带 `File "...", line N` |
+| 语法错误 | 退出码 1，含 SyntaxError |
+| sys.exit(3) / sys.exit('boom') | 码值透传 / 消息进 stderr |
+| 死循环 + stop() | 退出码 130，只打一行 [已停止] |
+| argv | 参数原样进 sys.argv |
+| stdout 复原 | 跑完不污染宿主 |
+| stop 标志 | 不跨运行残留 |
+
+Flutter 侧测试 197 → **199**（补了 reset 的两个用例）。

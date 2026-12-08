@@ -47,6 +47,11 @@ class _Frame {
 class PythonDiagnosticParser {
   _Frame? _lastFrame;
 
+  /// 每次运行前调用：避免上一次运行残留的帧把新一次的输出带偏。
+  void reset() {
+    _lastFrame = null;
+  }
+
   /// 喂入一行；如果这一行是「异常类型行」，返回完整诊断。
   CompileDiagnostic? parseLine(String line) {
     final String text = line.trimRight();

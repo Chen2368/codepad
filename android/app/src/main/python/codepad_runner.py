@@ -56,7 +56,7 @@ class _Reader:
         self._read_line = read_line
 
     def readline(self, size=-1):
-        line = self._read_line()
+        line = self._read_line.readLine()
         if line is None:
             return ""
         return str(line) + "\n"
@@ -64,7 +64,7 @@ class _Reader:
     def read(self, size=-1):
         chunks = []
         while True:
-            line = self._read_line()
+            line = self._read_line.readLine()
             if line is None:
                 break
             chunks.append(str(line) + "\n")

@@ -110,7 +110,7 @@ class PythonBridge(
                     out,
                     err,
                     reader,
-                    argv.toTypedArray(),
+                    ArrayList(argv),
                 )
                 exitCode = code.toInt()
             } catch (error: Throwable) {

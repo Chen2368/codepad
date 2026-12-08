@@ -349,6 +349,7 @@ class EditorController extends ChangeNotifier {
     final ProgramLanguage language = file.language ?? _project.language;
 
     _status = RunStatus.running;
+    _pythonParser.reset();
     _appendInfo('▶ 运行 ${file.fileName}（${language.label}）');
     _lintBeforeRun(file);
     notifyListeners();

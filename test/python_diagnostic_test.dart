@@ -118,5 +118,30 @@ void main() {
         'for',
       );
     });
-  });
+    test('reset() 清掉上一次运行残留的帧', () {
+      final PythonDiagnosticParser parser = PythonDiagnosticParser();
+
+      // 上一次运行：有一帧但没有异常行（比如用户 Ctrl+C 或者输出被截断）
+      expect(parser.parseLine('  File "/w/main.py", line 9, in f'), isNull);
+
+      // 不 reset 的话，下面的异常行会错误地跳到第 9 行
+      parser.reset();
+      expect(parser.parseLine('ValueError: bad value'), isNull);
+
+      // reset 之后正常的 traceback 仍然能解析
+      parser.parseLine('  File "/w/main.py", line 3, in g');
+      final CompileDiagnostic? d = parser.parseLine('ValueError: bad value');
+      expect(d, isNotNull);
+      expect(d!.line, 3);
+      expect(d.message, contains('bad value'));
+    });
+
+    test('同一个解析器连续两次异常都取各自最后一帧', () {
+      final PythonDiagnosticParser parser = PythonDiagnosticParser();
+      parser.parseLine('  File "/w/a.py", line 2, in outer');
+      parser.parseLine('  File "/w/a.py", line 7, in inner');
+      expect(parser.parseLine('KeyError: \'k\'')!.line, 7);
+      parser.parseLine('  File "/w/a.py", line 11, in h');
+      expect(parser.parseLine('TypeError: nope')!.line, 11);
+    });  });
 }
