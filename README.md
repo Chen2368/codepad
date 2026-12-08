@@ -3,7 +3,7 @@
 面向平板（华为 HarmonyOS 4.x / Android）的**轻量级移动编程工具**：在平板上直接写、编译、运行 **C** 程序（C++ / Python 排后续阶段），替代装不上的 VS Code。
 
 当前状态：**Phase 3 完成并在真机验证通过（**1.1.2**，C 完整支持 + 闪退取证 + C + Python 双语言，报错可跳行：标准库 43/44 头、自检 7 项、链接失败自动补救、崩溃/内存/生命周期可追溯）** —— C 语言真编译真运行，编译错误可点击跳行、带中文提示，支持多 `.c` 文件与标准输入，内置一键编译器自检。
-`flutter analyze` 无问题、`flutter test` 175 个测试全绿、release APK 10.8 MB；C 标准库覆盖见 `scripts\c-coverage-test.ps1`（头文件 43/44、功能组 17/18、真实缺口 0）。
+`flutter analyze` 无问题、`flutter test` 199 个测试全绿、release APK 20.0 MB（仅 arm64）；C 标准库覆盖见 `scripts\c-coverage-test.ps1`（头文件 43/44、功能组 17/18、真实缺口 0），Python runner 另见 `scripts\python-runner-test.py`（11 个用例）。
 
 
 ```bash
@@ -38,6 +38,8 @@ cd codepad
 > - **0.13.1**：修 0.13.0 自检第 7 项的误报 —— tcc 不支持 u'' / u"" 等 UTF-16/32 字面量（error: 'u' undeclared），探针改用 (char16_t)65 验证类型；该限制已写入「明确不支持」清单。
 > - **1.0.0（C 收口）**：undefined symbol 现在先**自动补救**（找出缺失实现所在的 .c 一起编，哪怕「多文件编译」关着也救一次），仍失败再按四种情况给出可执行说明；C 支持边界定稿（43/44 头、17/18 功能组、3 项明确不支持）。
 > - **1.1.0（Python）**：用 Chaquopy 17.2 内嵌 CPython 3.10（arm64），Python 脚本可真运行：print 流式输出、`input()` 可交互、死循环可停止；Gradle ABI 过滤把包压到 20 MB；自检新增 `python` 项。
+> - **1.1.1（Python 报错可跳行）**：`PythonDiagnosticParser` 把多行 traceback 合成一条可点击诊断（记住最后一个 `File "…", line N`，遇异常行才合成），附 18 类中文提示（除零、名字未定义、缩进、下标越界、找不到模块…）；补全词表按文件语言选择（Python 文件不再提示 C 的 `printf`）。新增 9 个测试（共 197）。
+> - **1.1.2（input() 修通）**：Chaquopy 里 Java 对象**不能当函数调用**，`_Reader` 从 `self._read_line()` 改为 `self._read_line.readLine()` —— 不改的话 `input()` 一用就 TypeError；命令行参数改传 `ArrayList`；`PythonDiagnosticParser.reset()` 每次运行前清掉残留帧（否则新报错会跳到上一次的行号）。新增 `scripts\python-runner-test.py`：桌面 Python 上用「只有 readLine()、对象不可调用」的假对象模拟 Kotlin 侧，11 个用例覆盖 input/EOF/退出码/traceback/死循环停止/argv/stdout 复原，全部通过；Flutter 测试 199 个。
 > - **1.0.4（高亮兜底）**：`buildTextSpan` 整体 try/catch —— 高亮里十几处 substring 一旦越界就抛 `RangeError`，而它跑在每次按键的路径上；现在任何异常都退回纯文本，只丢颜色不丢输入。
 > - **1.0.3（大文件保护）**：高亮加预算（默认 6 万字符 / 1500 行），超限降级为纯文本并在编辑器顶部提示；编辑/保存/运行不受影响。避免超大文件每次按键重建上万个 span 把主线程拖到 ANR（用户看到的「闪退」）。
 > - **1.0.2（诊断增强）**：日志统一走 `Diag` 单例；每次标记附带内存摘要（java used/max + native），`onResume/onPause` 记录前后台切换，诊断报告带内存行 —— 这样「跑到一半 App 没了」能区分 **OOM 被杀**、**切后台被回收**，还是真崩在前台。发布改为打 tag 后由 GitHub Actions 自动构建上传。
