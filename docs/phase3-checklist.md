@@ -1325,3 +1325,20 @@ line = self._read_line.readLine()   # ✓
 | stop 标志 | 不跨运行残留 |
 
 Flutter 侧测试 197 → **199**（补了 reset 的两个用例）。
+### 1.2.0：示例能被验证，停止不再刷一脸异常
+
+两件事：
+
+1. **Python 入门工程加了两个能直接跑的示例** —— `input.py`（敲数字回车，演示 `input()` 与
+   空行结束循环）和 `stats.py`（字典计数 + 列表推导 + f-string 对齐）。原来只有 fib 和 hello，
+   用户装上去根本没法验证「交互到底行不行」。
+2. **卡在 `input()` 时点「停止」不再刷 EOFError**：Kotlin 的 `cancel()` 是往队列里塞 `None`，
+   脚本读到 `None` 会当成 EOF，`input()` 于是抛 `EOFError` 并打印一大段 traceback。
+   现在 `_Reader` 读到 `None` 时会先看停止标志：**是用户点的停止就抛 `KeyboardInterrupt`**，
+   控制台只有一行 [已停止]。
+
+验证脚本 `scripts/python-runner-test.py` 从 11 个用例涨到 13 个，其中新增的
+`TemplateTest` 会**直接从 `template_catalog.dart` 里抠出所有 `python*Demo` 模板**丢给
+真 Python 跑一遍，断言退出码 0、有输出、无 stderr —— 这样以后改示例不可能悄悄改坏。
+
+Flutter 侧测试 199 → **201**（新增两个：示例里有 input 交互 / Python 示例不含 C 痕迹）。

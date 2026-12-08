@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -160,6 +161,63 @@ class RunnerTest(unittest.TestCase):
         code, out, _ = self.run_script("print('after stop')\n")
         self.assertEqual(code, 0)
         self.assertEqual(out, "after stop\n")
+
+    def test_cancel_while_waiting_for_input(self) -> None:
+        """卡在 input() 时点停止，应当干净地报「已停止」而不是刷 EOFError。"""
+        path = self.write_script("name = input('who? ')\nprint('hi', name)\n")
+        out, err = FakeOut(), FakeOut()
+
+        class StopIn(FakeIn):
+            def readLine(self):
+                codepad_runner.stop()  # 模拟用户此刻点了「停止」
+                return None
+
+        code = codepad_runner.run(path, out, err, StopIn([]), [])
+        self.assertEqual(code, 130)
+        self.assertIn("[已停止]", err.text())
+        self.assertNotIn("EOFError", err.text())
+
+
+class TemplateTest(unittest.TestCase):
+    """内置示例必须真的能跑 —— 否则用户点开就是一堆报错。"""
+
+    TEMPLATE_FILE = os.path.join(
+        HERE, "..", "lib", "features", "templates", "template_catalog.dart"
+    )
+
+    # 每个模板需要喂的 stdin（input.py 要读数字）
+    STDIN = {
+        "pythonInputDemo": ["5", "1", "2", "3", ""],
+        "pythonFibDemo": [],
+        "pythonHelloWorld": [],
+        "pythonStatsDemo": [],
+    }
+
+    def templates(self) -> dict[str, str]:
+        with io.open(self.TEMPLATE_FILE, encoding="utf-8") as fh:
+            text = fh.read()
+        blocks = re.findall(
+            r"static const String (python\w+) = r'''(.*?)''';", text, re.S
+        )
+        return {name: body for name, body in blocks}
+
+    def test_all_python_templates_run(self) -> None:
+        blocks = self.templates()
+        self.assertGreaterEqual(len(blocks), 4, f"只找到 {sorted(blocks)}")
+        tmp = tempfile.mkdtemp(prefix="codepad-tpl-")
+        for name, body in blocks.items():
+            with self.subTest(template=name):
+                codepad_runner.stop()
+                time.sleep(0)
+                path = os.path.join(tmp, name + ".py")
+                with io.open(path, "w", encoding="utf-8") as fh:
+                    fh.write(body)
+                out, err = FakeOut(), FakeOut()
+                stdin = list(self.STDIN.get(name, [])) + [None]
+                code = codepad_runner.run(path, out, err, FakeIn(stdin), [])
+                self.assertEqual(code, 0, f"{name} 退出码 {code}\n{err.text()}")
+                self.assertTrue(out.text().strip(), f"{name} 没有任何输出")
+                self.assertEqual(err.text(), "", f"{name} 有 stderr 输出")
 
 
 if __name__ == "__main__":

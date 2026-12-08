@@ -59,6 +59,8 @@ class TemplateCatalog {
         files: <SourceFile>[
           const SourceFile(path: 'main.py', content: pythonFibDemo),
           const SourceFile(path: 'hello.py', content: pythonHelloWorld),
+          const SourceFile(path: 'input.py', content: pythonInputDemo),
+          const SourceFile(path: 'stats.py', content: pythonStatsDemo),
         ],
         createdAt: now.subtract(const Duration(days: 1)),
         updatedAt: now.subtract(const Duration(hours: 2)),
@@ -173,6 +175,48 @@ int main() {
 
 if __name__ == "__main__":
     print("前 10 项斐波那契数列:", [fib(i) for i in range(10)])
+''';
+
+  /// 交互示例：运行后控制台底部会出现输入行，敲数字回车即可。
+  static const String pythonInputDemo = r'''# 交互示例：运行后在下方的输入行里敲一个整数再回车。
+# input() 的提示文字不带换行就会立刻显示，所以能看到 "n = " 在等输入。
+
+n = int(input("n = "))
+print(f"{n} 的平方是 {n * n}")
+
+# 一次读多行：每行一个数，空行结束（直接点「停止」也能退出）。
+print("再输入几个数，每行一个，空行结束：")
+total = 0
+count = 0
+while True:
+    line = input()
+    if line.strip() == "":
+        break
+    total += float(line)
+    count += 1
+
+if count:
+    print(f"共 {count} 个，和 = {total:g}，平均 = {total / count:g}")
+else:
+    print("没有输入任何数字")
+''';
+
+  /// 不依赖输入的 Python 示例：列表推导、字典统计、f-string 格式化。
+  static const String pythonStatsDemo = r'''words = ["apple", "banana", "apple", "cherry", "banana", "apple"]
+
+# 用字典数一数每个单词出现几次
+counts = {}
+for w in words:
+    counts[w] = counts.get(w, 0) + 1
+
+print("单词出现次数：")
+for word, times in sorted(counts.items()):
+    bar = "█" * times
+    print(f"  {word:<8} {times:>2}  {bar}")
+
+# 列表推导 + 内置函数
+lengths = [len(w) for w in words]
+print(f"\n最长单词长度 = {max(lengths)}，平均长度 = {sum(lengths) / len(lengths):.2f}")
 ''';
 
   /// 高数用得上的示例工程（可以在首页一键加入，不必手打代码）。

@@ -48,4 +48,28 @@ void main() {
       }
     });
   });
+
+  group('Python 示例', () {
+    Project pythonProject() => TemplateCatalog.demoProjects()
+        .firstWhere((Project p) => p.language == ProgramLanguage.python);
+
+    test('Python 入门里带一个 input() 交互示例', () {
+      final Project project = pythonProject();
+      final SourceFile demo = project.files
+          .firstWhere((SourceFile f) => f.path == 'input.py');
+
+      expect(demo.content, contains('input('));
+      // 交互示例要能读到「空行结束」，否则用户只能靠点停止退出
+      expect(demo.content, contains('break'));
+      expect(project.files.map((SourceFile f) => f.path), contains('stats.py'));
+    });
+
+    test('Python 示例都不含 C 的痕迹（#include / printf）', () {
+      for (final SourceFile file in pythonProject().files) {
+        expect(file.path.endsWith('.py'), isTrue);
+        expect(file.content, isNot(contains('#include')));
+        expect(file.content, isNot(contains('printf(')));
+      }
+    });
+  });
 }

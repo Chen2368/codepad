@@ -45,6 +45,7 @@ cd codepad
 > - **1.0.2（诊断增强）**：日志统一走 `Diag` 单例；每次标记附带内存摘要（java used/max + native），`onResume/onPause` 记录前后台切换，诊断报告带内存行 —— 这样「跑到一半 App 没了」能区分 **OOM 被杀**、**切后台被回收**，还是真崩在前台。发布改为打 tag 后由 GitHub Actions 自动构建上传。
 > - **1.0.1（闪退取证）**：新增崩溃/会话日志（Dart + 原生双层落盘），运行前后写 
 un-begin/run-end，下次启动即可判断「上次是否死在运行 C 期间」；设置页加「诊断」分区（状态、日志预览、导出 zip、复制报告）。同时把输出改成批量转发（8 KB / 60 ms）并封顶 2 MB，修掉死循环 printf 导致的通道堆积与 OOM 闪退。
+> - **1.2.0（示例可验证 + 停止更干净）**：Python 入门工程新增 `input.py`（敲数字回车，演示 `input()` 与空行结束）与 `stats.py`（字典计数 / 列表推导 / f-string 对齐）；`_Reader` 读到 EOF 时先判断停止标志，用户点「停止」改为抛 `KeyboardInterrupt`，控制台只留一行 [已停止] 而不是一大段 `EOFError` traceback。`scripts\python-runner-test.py` 新增 `TemplateTest`，直接从 `template_catalog.dart` 抠出所有 Python 示例丢给真 Python 跑，断言退出码 0 / 有输出 / 无 stderr。新增 2 个 Dart 测试（共 201）。
 > - **0.3.7（真机日志）**：`stdio.h:46: include file 'stdarg.h' not found` —— tcc 只在自己**可执行文件旁边**找 `include/`，真机上它是 `lib/arm64/libtcc.so`，旁边只有 `.so`；`-B` 只影响 lib/ 不影响 include。修法：命令行补 `-I<toolchain>/tcc/include`（放最后，只补 bionic 没有的编译器自带头）。验收脚本新增第 7 个用例：把编译器搬进没 `include/` 的目录，先复现真机报错、再验证修复。
 >
 > 三处都已修，原因与验证见 [docs/phase3-checklist.md](docs/phase3-checklist.md) 第九～十一节。

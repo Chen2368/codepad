@@ -50,13 +50,25 @@ class _Writer:
 
 
 class _Reader:
-    """从 Kotlin 侧的阻塞队列读一行；读到 None 表示 EOF。"""
+    """从 Kotlin 侧的阻塞队列读一行；读到 None 表示 EOF。
+
+    注意：Chaquopy 里 Java 对象**不能当函数调用**，所以必须写成
+    `self._read_line.readLine()`，写成 `self._read_line()` 会 TypeError。
+    """
 
     def __init__(self, read_line):
         self._read_line = read_line
 
-    def readline(self, size=-1):
+    def _next_line(self):
         line = self._read_line.readLine()
+        if line is None and _STOP["value"]:
+            # 用户是点「停止」才导致读不到输入的：当成中断，别让 input()
+            # 抛 EOFError 在控制台刷一大段 traceback。
+            raise KeyboardInterrupt()
+        return line
+
+    def readline(self, size=-1):
+        line = self._next_line()
         if line is None:
             return ""
         return str(line) + "\n"
@@ -64,7 +76,7 @@ class _Reader:
     def read(self, size=-1):
         chunks = []
         while True:
-            line = self._read_line.readLine()
+            line = self._next_line()
             if line is None:
                 break
             chunks.append(str(line) + "\n")
