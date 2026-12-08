@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -77,6 +78,20 @@ Future<ProjectRepository> _createProjectRepository() async {
   }
 }
 
+/// 探测嵌入式 CPython 是否可用（Chaquopy）。失败不影响 C 的使用。
+Future<bool> _probePython() async {
+  try {
+    final Map<Object?, Object?>? map = await const MethodChannel('codepad/python')
+        .invokeMapMethod<Object?, Object?>('probe');
+    final bool ok = map?['available'] == true;
+    debugPrint('内置 Python: ${ok ? (map?['version'] ?? '可用') : (map?['error'] ?? '不可用')}');
+    return ok;
+  } catch (error) {
+    debugPrint('内置 Python 探测失败：$error');
+    return false;
+  }
+}
+
 /// 探测内置编译器并组装运行引擎工厂。
 Future<RuntimeFactory> _createRuntimeFactory(SettingsController settings) async {
   final NativeToolchain toolchain = NativeToolchain();
@@ -92,11 +107,14 @@ Future<RuntimeFactory> _createRuntimeFactory(SettingsController settings) async 
     debugPrint('无法准备运行目录，C 运行时将不可用：$error');
   }
 
+  final bool pythonOk = await _probePython();
+
   return RuntimeFactory(
     preferNative: true,
     workRoot: runRoot,
     toolchain: toolchain,
     toolchainStatus: status,
     multiFileCompile: () => settings.multiFileCompile,
+    pythonAvailable: pythonOk,
   );
 }

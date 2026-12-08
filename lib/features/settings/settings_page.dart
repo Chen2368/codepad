@@ -13,6 +13,7 @@ import 'storage_update_section.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../runtime/native_toolchain.dart';
 import '../../runtime/runtime_factory.dart';
+import '../../runtime/python_self_check.dart';
 import '../../runtime/toolchain_self_check.dart';
 
 /// 设置页：主题、编辑器字号 / 行号、本地编译器状态与自检、关于信息。
@@ -345,6 +346,9 @@ class _ToolchainCardState extends State<_ToolchainCard> {
       workRoot: workRoot,
       toolchain: factory.toolchain,
     ).run();
+
+    // Python 自检单独一项：C 的自检全是 tcc 探针，Python 走 Chaquopy，链路完全不同。
+    results.add(await PythonSelfCheck(workRoot: workRoot).run());
 
     // 顺便强制刷新一次环境检测：自检报告里要带上「工具链版本标记 + 关键文件是否存在」，
     // 免得下次排查又要在「是不是老 APK / 是不是解压不全」之间来回猜。

@@ -3,6 +3,7 @@ import 'dart:io';
 import '../data/models/program_language.dart';
 import 'native_runtime_engine.dart';
 import 'native_toolchain.dart';
+import 'python_runtime_engine.dart';
 import 'runtime_engine.dart';
 import 'stub_runtime_engine.dart';
 import 'unavailable_runtime_engine.dart';
@@ -20,6 +21,7 @@ class RuntimeFactory {
     this.toolchain,
     this.toolchainStatus,
     this.multiFileCompile,
+    this.pythonAvailable = false,
   });
 
   /// 是否优先使用真实运行引擎。
@@ -36,6 +38,9 @@ class RuntimeFactory {
 
   /// 读取「多文件编译」开关（每次运行时现取，用户改了设置立刻生效）。
   final bool Function()? multiFileCompile;
+
+  /// 启动时探测到的 Python 运行时是否可用（Chaquopy 内置 CPython）。
+  final bool pythonAvailable;
 
   RuntimeEngine create(ProgramLanguage language) {
     if (!preferNative) {
@@ -66,9 +71,15 @@ class RuntimeFactory {
         );
 
       case ProgramLanguage.python:
+        final Directory? pyRoot = workRoot;
+        if (pyRoot != null && pythonAvailable) {
+          return PythonRuntimeEngine(workDir: pyRoot);
+        }
         return UnavailableRuntimeEngine(
           language: language,
-          reason: 'Python 运行时（嵌入式 CPython）计划在 Phase 4 接入。',
+          reason: pythonAvailable
+              ? '暂时拿不到运行目录，无法运行 Python'
+              : '未检测到内置 Python 运行时（需要 arm64 真机）',
         );
     }
   }

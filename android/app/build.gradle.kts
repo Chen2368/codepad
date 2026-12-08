@@ -1,7 +1,9 @@
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+    id("com.chaquo.python")
 }
 
 android {
@@ -37,6 +39,13 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // Python 解释器是原生组件。只保留 arm64：先 clear 再 add，
+        // 否则 Chaquopy 会把三个 ABI 的 libpython 全打进来（实测 31.5 MB → 约 18 MB）。
+        ndk {
+            abiFilters.clear()
+            abiFilters.add("arm64-v8a")
+        }
     }
 
     buildTypes {
@@ -67,4 +76,17 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+// Chaquopy：只装标准库（不 pip 装第三方包，控制体积；后续要 numpy 再单独加）
+chaquopy {
+    defaultConfig {
+
+        // 指定 Python 源码目录（默认就是 src/main/python，这里写清楚便于阅读）
+        sourceSets {
+            getByName("main") {
+                srcDir("src/main/python")
+            }
+        }
+    }
 }

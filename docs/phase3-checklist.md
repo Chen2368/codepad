@@ -1230,3 +1230,43 @@ Flutter 在 `TextEditingValue` 的 setter 里就断言了 `isComposingRangeValid
 非法区间根本到不了高亮层。所以这条兜底是**防御性**的，而不是针对某个已复现的 bug。
 
 测试：新增 2 个（组词中仍出彩色 span、空文本/中文不抛错），合计 **182 个**。
+---
+
+## 二十八、1.1.0：Python 真的能跑了（Chaquopy 内嵌 CPython）
+
+C 收口之后接 Python。两条路都评估过：
+
+| 方案 | 结论 |
+|---|---|
+| 组装 Termux 的 python deb | `python` 依赖 **15 个库**（libffi/openssl/sqlite/zstd…），路径全写死 Termux 前缀，体积 30+ MB，风险高 |
+| **Chaquopy（选中）** | 官方支持的「把 CPython 嵌进 Android」 Gradle 插件；17.2 明确支持 AGP 7.3–9.5，我们 9.1.1 正好在范围内 |
+
+### 怎么接的
+
+- `settings.gradle.kts` + `app/build.gradle.kts` 引入 `com.chaquo.python` 17.2.0；
+- `ndk.abiFilters.clear(); add("arm64-v8a")` —— 不加这行会把三个 ABI 的 libpython 全打进来
+  （实测 31.5 MB → 20.2 MB）；
+- Python 源码放 `android/app/src/main/python/`，构建时打进 `assets/chaquopy/app.imy`（可用 zip 打开核对）；
+- Kotlin 侧 `PythonBridge`（channel `codepad/python`）：`run` / `stdin` / `closeStdin` / `cancel` / `probe`；
+- Python 侧 `codepad_runner.py`：重定向 `sys.stdout/stderr/stdin`，用 `sys.settrace` 每隔一行检查停止标志。
+
+### 为什么不能照搬 C 的做法
+
+C 是**独立子进程**，段错误炸不到 App，杀掉进程就停。Python 跑在**进程内的后台线程**：
+既不能杀进程（会带走 App），也没法从外部打断 Python —— 所以中断必须由 Python 自己配合，
+`systrace` 那 5%~20% 的开销就是「能停死循环」的代价。
+
+### 自检与测试
+
+设置页「运行编译器自检」现在多一项 `python`：跑一个小脚本，期望输出 `py=3.x 30`。
+它和 C 的 7 项分开统计（C 走 tcc，Python 走 Chaquopy，链路完全不同，混在一起会互相掩盖）。
+
+测试：新增 6 个（写临时文件、输出回调、退出码、取消、stdin/EOF/cancel 转发、命令回显），
+合计 **188 个**。
+
+### 已知边界
+
+- 只支持 **arm64**（Chaquopy 的运行时按 ABI 打包）；
+- **不含第三方包**（numpy/matplotlib 未装）；需要时在 `chaquopy { pip { install("numpy") } }` 里加，体积会再涨；
+- Python 版本由 Chaquopy 决定（当前 3.10）；
+- 进程内运行，脚本里 `os._exit()` 之类会直接结束 App —— 这类写法在文档里注明避免。

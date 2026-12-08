@@ -24,6 +24,9 @@ android/key.properties
 android/app/src/main/assets/toolchain/
 android/app/src/main/jniLibs/arm64-v8a/libtcc.so
 
+# ---------- Chaquopy ----------
+.chaquopy/
+
 # ---------- 产物 / 编译中间文件 ----------
 dist/
 *.exe

@@ -1,0 +1,131 @@
+"""CodePad 的 Python 运行器。
+
+由 Kotlin 侧通过 Chaquopy 调用：`codepad_runner.run(path, out, err, stdin, argv)`。
+
+设计要点：
+1. **输出重定向**：把 sys.stdout / sys.stderr 换成会回调 Kotlin 的对象，
+   这样平板上的控制台能实时看到 print 的内容；
+2. **标准输入**：sys.stdin 从 Kotlin 侧的阻塞队列读（支持 input()）；
+3. **可中断**：用 sys.settrace 在执行期间周期性检查停止标志，
+   用户点「停止」时抛 KeyboardInterrupt —— 否则死循环的 Python 脚本只能杀 App。
+"""
+
+import sys
+import traceback
+
+# 停止标志：Kotlin 侧通过 stop() 置位
+_STOP = {"value": False}
+
+
+def stop():
+    """请求停止（由 Kotlin 在工作线程外调用）。"""
+    _STOP["value"] = True
+
+
+class _Writer:
+    """把 write/flush 转发给 Kotlin 的回调对象。"""
+
+    def __init__(self, callback):
+        self._cb = callback
+
+    def write(self, text):
+        if text:
+            try:
+                self._cb.write(str(text))
+            except Exception:
+                pass
+        return len(text)
+
+    def flush(self):
+        try:
+            self._cb.flush()
+        except Exception:
+            pass
+
+    def isatty(self):
+        return False
+
+    def writable(self):
+        return True
+
+
+class _Reader:
+    """从 Kotlin 侧的阻塞队列读一行；读到 None 表示 EOF。"""
+
+    def __init__(self, read_line):
+        self._read_line = read_line
+
+    def readline(self, size=-1):
+        line = self._read_line()
+        if line is None:
+            return ""
+        return str(line) + "\n"
+
+    def read(self, size=-1):
+        chunks = []
+        while True:
+            line = self._read_line()
+            if line is None:
+                break
+            chunks.append(str(line) + "\n")
+        return "".join(chunks)
+
+    def isatty(self):
+        return False
+
+    def readable(self):
+        return True
+
+
+def _tracer(frame, event, arg):
+    """每执行一行检查一次停止标志（开销约 5%~20%，换来「可停止」）。"""
+    if _STOP["value"] and event == "line":
+        raise KeyboardInterrupt()
+    return _tracer
+
+
+def run(path, out_cb, err_cb, read_line, argv):
+    """执行一个 .py 文件。返回退出码（0 正常，1 异常，130 被中断）。"""
+    _STOP["value"] = False
+
+    old_stdout, old_stderr, old_stdin = sys.stdout, sys.stderr, sys.stdin
+    old_argv, old_trace = sys.argv, sys.gettrace()
+
+    sys.stdout = _Writer(out_cb)
+    sys.stderr = _Writer(err_cb)
+    sys.stdin = _Reader(read_line)
+    sys.argv = [path] + list(argv or [])
+
+    exit_code = 0
+    sys.settrace(_tracer)
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            source = handle.read()
+        code = compile(source, path, "exec")
+        globals_dict = {
+            "__name__": "__main__",
+            "__file__": path,
+            "__builtins__": __builtins__,
+        }
+        exec(code, globals_dict)
+    except SystemExit as error:
+        code_value = error.code
+        if code_value is None:
+            exit_code = 0
+        elif isinstance(code_value, int):
+            exit_code = code_value
+        else:
+            sys.stderr.write(str(code_value) + "\n")
+            exit_code = 1
+    except KeyboardInterrupt:
+        sys.stderr.write("\n[已停止]\n")
+        exit_code = 130
+    except BaseException:
+        traceback.print_exc()
+        exit_code = 1
+    finally:
+        sys.settrace(old_trace)
+        sys.stdout, sys.stderr, sys.stdin = old_stdout, old_stderr, old_stdin
+        sys.argv = old_argv
+
+    return exit_code

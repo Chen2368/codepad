@@ -15,6 +15,7 @@ import java.util.Locale
 class MainActivity : FlutterActivity() {
 
     private var storageBridge: StorageBridge? = null
+    private var pythonBridge: PythonBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -24,6 +25,11 @@ class MainActivity : FlutterActivity() {
         val compilerChannel =
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "codepad/compiler")
         compilerChannel.setMethodCallHandler(NativeCompiler(applicationContext, compilerChannel))
+
+        val pythonChannel =
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "codepad/python")
+        pythonBridge = PythonBridge(applicationContext, pythonChannel)
+        pythonChannel.setMethodCallHandler(pythonBridge)
 
         val storageChannel =
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "codepad/storage")
