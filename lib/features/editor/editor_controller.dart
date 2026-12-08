@@ -564,22 +564,34 @@ class EditorController extends ChangeNotifier {
         continue;
       }
 
-      // 编译诊断：解析成结构化信息（能点、能跳行），并附一条中文提示
-      final CompileDiagnostic? diagnostic =
-          activeFile.language == ProgramLanguage.python
-              ? _pythonParser.parseLine(line)
-              : CompileDiagnosticParser.parseLine(line);
-      if (diagnostic != null) {
-        _console.add(ConsoleMessage(
-          text: line.trimRight(),
-          level: diagnostic.severity == DiagnosticSeverity.warning
-              ? ConsoleLevel.output
-              : ConsoleLevel.error,
-          diagnostic: diagnostic,
-        ));
-        final String? hint = diagnostic.hint;
-        if (hint != null) {
-          _console.add(ConsoleMessage(text: '　↳ $hint', level: ConsoleLevel.hint));
+      // 编译诊断：解析成结构化信息（能点、能跳行），并附中文提示。
+      // Python 的一条 traceback 可能一次产出多条（整条调用栈，每帧可点）。
+      final List<CompileDiagnostic> diagnostics = <CompileDiagnostic>[];
+      if (activeFile.language == ProgramLanguage.python) {
+        diagnostics.addAll(_pythonParser.parseLineAll(line));
+      } else {
+        final CompileDiagnostic? single = CompileDiagnosticParser.parseLine(line);
+        if (single != null) {
+          diagnostics.add(single);
+        }
+      }
+      if (diagnostics.isNotEmpty) {
+        for (final CompileDiagnostic diagnostic in diagnostics) {
+          final bool isNote = diagnostic.severity == DiagnosticSeverity.note;
+          _console.add(ConsoleMessage(
+            text: isNote ? diagnostic.message : line.trimRight(),
+            level: isNote
+                ? ConsoleLevel.hint
+                : diagnostic.severity == DiagnosticSeverity.warning
+                    ? ConsoleLevel.output
+                    : ConsoleLevel.error,
+            diagnostic: diagnostic,
+          ));
+          final String? hint = diagnostic.hint;
+          if (hint != null) {
+            _console.add(
+                ConsoleMessage(text: '　↳ $hint', level: ConsoleLevel.hint));
+          }
         }
         continue;
       }

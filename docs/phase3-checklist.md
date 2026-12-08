@@ -1373,3 +1373,35 @@ Flutter 侧测试 199 → **201**（新增两个：示例里有 input 交互 / P
 验证：`test/python_diagnostic_test.dart` 新增 group「提示细化到具体消息」10 个用例；
 `test/code_editing_helpers_test.dart` 新增 3 个（Python 冒号缩进 / 字典 `{` 缩进 / C 的 `case 1:` 不缩进）。
 Flutter 测试 201 → **214**，`flutter analyze` 无问题。
+
+### 1.4.0：报错不止一行 —— 整条调用栈都能点
+
+Python 的 traceback 本来就写着完整调用栈：
+
+```
+Traceback (most recent call last):
+  File "main.py", line 12, in <module>
+    boom()
+  File "main.py", line 3, in boom
+    1 / 0
+ZeroDivisionError: division by zero
+```
+
+1.1.1 的解析器只记住**最后一帧**，所以问题面板只给一行「第 3 行」，
+用户还得回控制台里从原始文本里找「我是从第 12 行调过来的」。
+
+现在 `PythonDiagnosticParser` 改成攒整条栈：遇到 `Traceback (most recent call last):`
+清空，每个 `File "...", line N, in fn` 入栈，异常行一次产出**多条诊断** ——
+外层帧是 `DiagnosticSeverity.note`（控制台渲染成 `boom() → main.py:12`，同样可点），
+最里面一帧是 `error` 并带中文提示。于是点哪一层跳哪一层。
+
+过滤器 `_isUserFrame`：路径里带 `chaquopy` / `/lib/python` / `site-packages` /
+`python3.\d+/` / `<frozen` 的帧直接丢掉 —— 否则一个 `json.loads` 出错会给你
+五条跳进标准库的假入口；整条栈都在库里时干脆不出诊断（只在控制台留原始文本）。
+
+`parseLine()` 保留（返回最里面一帧，旧测试与旧调用不受影响），
+新增 `parseLineAll()`；`editor_controller._handleChunk` 对 Python 走后者、逐条入控制台。
+
+验证：新增 group「多帧 traceback：每层都能跳」5 个用例（两层调用两条诊断且顺序正确 /
+`parseLine` 仍返回最深帧 / 标准库帧被过滤 / 全库栈不出诊断 / 新 traceback 不继承旧帧）。
+Flutter 测试 214 → **219**。

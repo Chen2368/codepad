@@ -209,4 +209,67 @@ void main() {
         expect(hintOf('ZeroDivisionError: division by zero'), contains('除以 0'));
       });
     });
+
+  group('多帧 traceback：每层都能跳', () {
+    test('两层调用给出两条诊断，最里面才是错误', () {
+      final PythonDiagnosticParser p = PythonDiagnosticParser();
+      expect(p.parseLineAll('Traceback (most recent call last):'), isEmpty);
+      expect(p.parseLineAll('  File "/w/main.py", line 12, in <module>'), isEmpty);
+      expect(p.parseLineAll('    boom()'), isEmpty);
+      expect(p.parseLineAll('  File "/w/main.py", line 3, in boom'), isEmpty);
+      final List<CompileDiagnostic> out =
+          p.parseLineAll('ZeroDivisionError: division by zero');
+      expect(out.length, 2);
+      expect(out.first.severity, DiagnosticSeverity.note);
+      expect(out.first.line, 12);
+      expect(out.first.message, contains('main.py:12'));
+      expect(out.last.severity, DiagnosticSeverity.error);
+      expect(out.last.line, 3);
+      expect(out.last.hint, contains('除以 0'));
+    });
+
+    test('parseLine 仍只返回最里面一帧', () {
+      final PythonDiagnosticParser p = PythonDiagnosticParser();
+      p.parseLineAll('Traceback (most recent call last):');
+      p.parseLineAll('  File "/w/main.py", line 12, in <module>');
+      p.parseLineAll('  File "/w/main.py", line 3, in boom');
+      final CompileDiagnostic? d =
+          p.parseLine('TypeError: unsupported operand type(s)');
+      expect(d!.line, 3);
+    });
+
+    test('标准库帧被过滤，只剩用户代码', () {
+      final PythonDiagnosticParser p = PythonDiagnosticParser();
+      p.parseLineAll('Traceback (most recent call last):');
+      p.parseLineAll('  File "/w/main.py", line 5, in <module>');
+      p.parseLineAll(
+          '  File "/d/chaquopy/lib/python3.10/random.py", line 200, in randint');
+      final List<CompileDiagnostic> out =
+          p.parseLineAll('ValueError: empty range for randrange()');
+      expect(out.length, 1);
+      expect(out.single.line, 5);
+      expect(out.single.severity, DiagnosticSeverity.error);
+    });
+
+    test('整条栈都在标准库时不出诊断', () {
+      final PythonDiagnosticParser p = PythonDiagnosticParser();
+      p.parseLineAll('Traceback (most recent call last):');
+      p.parseLineAll(
+          '  File "/x/chaquopy/lib/python3.10/json/__init__.py", line 1, in loads');
+      expect(p.parseLineAll('ValueError: bad'), isEmpty);
+    });
+
+    test('新的 traceback 不会继承上一条的帧', () {
+      final PythonDiagnosticParser p = PythonDiagnosticParser();
+      p.parseLineAll('Traceback (most recent call last):');
+      p.parseLineAll('  File "/w/a.py", line 1, in <module>');
+      p.parseLine('NameError: name \'x\' is not defined');
+      p.parseLineAll('Traceback (most recent call last):');
+      p.parseLineAll('  File "/w/b.py", line 9, in <module>');
+      final List<CompileDiagnostic> out = p.parseLineAll('KeyError: \'k\'');
+      expect(out.length, 1);
+      expect(out.single.line, 9);
+      expect(out.single.file, endsWith('b.py'));
+    });
+  });
 }

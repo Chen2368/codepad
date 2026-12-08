@@ -141,56 +141,92 @@ class _Frame {
   final String? function;
 }
 
+/// 标准库 / 运行时的帧对用户没有意义（跳过去也看不懂），跳转前先过滤掉。
+final RegExp _nonUserPath = RegExp(
+  r'(chaquopy|/lib/python|site-packages|python3\.\d+/|<frozen)',
+);
 
-/// 有状态的解析器：一个 traceback 由多行组成，必须记住最后一帧。
+bool _isUserFrame(String file) => !_nonUserPath.hasMatch(file);
+
+/// 有状态的解析器：一个 traceback 由多行组成，要记住整条调用栈。
 class PythonDiagnosticParser {
-  _Frame? _lastFrame;
+  final List<_Frame> _frames = <_Frame>[];
 
   /// 每次运行前调用：避免上一次运行残留的帧把新一次的输出带偏。
   void reset() {
-    _lastFrame = null;
+    _frames.clear();
   }
 
-  /// 喂入一行；如果这一行是「异常类型行」，返回完整诊断。
+  /// 兼容旧调用：只取最里面的那一帧（也就是真正出错的位置）。
   CompileDiagnostic? parseLine(String line) {
+    final List<CompileDiagnostic> all = parseLineAll(line);
+    return all.isEmpty ? null : all.last;
+  }
+
+  /// 喂入一行，返回这一行「产出」的诊断。
+  ///
+  /// 大多数行返回空列表；遇到异常行时会一次给出**整条调用栈**：
+  /// 外层帧是「说明」级别（`↑ 调用自 foo（main.py:12）`），最里面一帧才是错误本身。
+  /// 这样问题面板里点哪一帧就能跳到哪一层，不用靠控制台里的原始 traceback 找行号。
+  List<CompileDiagnostic> parseLineAll(String line) {
     final String text = line.trimRight();
     if (text.isEmpty) {
-      return null;
+      return const <CompileDiagnostic>[];
+    }
+
+    // 新的 traceback 开始：清掉上一条的帧
+    if (text.startsWith('Traceback (most recent call last)')) {
+      _frames.clear();
+      return const <CompileDiagnostic>[];
     }
 
     // 帧：  File "/data/.../main.py", line 7, in <module>
     final RegExpMatch? frameMatch =
         RegExp(r'File "([^"]+)", line (\d+)(?:, in (.+))?').firstMatch(text);
     if (frameMatch != null) {
-      _lastFrame = _Frame(
+      _frames.add(_Frame(
         frameMatch.group(1)!,
         int.parse(frameMatch.group(2)!),
         frameMatch.group(3)?.trim(),
-      );
-      return null;
+      ));
+      return const <CompileDiagnostic>[];
     }
 
     // 异常行：ZeroDivisionError: division by zero
     final RegExpMatch? exc =
         RegExp(r'^([A-Za-z_][A-Za-z0-9_.]*)(?::\s*(.*))?$').firstMatch(text);
     if (exc == null) {
-      return null;
+      return const <CompileDiagnostic>[];
     }
     final String typeName = exc.group(1)!.split('.').last;
     // 只认「以 Error/Exception/Warning/Interrupt/SystemExit」结尾的，避免把普通输出当异常
     if (!RegExp(r'(Error|Exception|Warning|Interrupt|SystemExit)$')
         .hasMatch(typeName)) {
-      return null;
+      return const <CompileDiagnostic>[];
     }
 
     final String message = (exc.group(2) ?? '').trim();
-    final _Frame? where = _lastFrame;
-    if (where == null) {
-      return null; // 没有位置信息（例如 import 阶段），不做跳转
+    final List<_Frame> frames =
+        _frames.where((_Frame f) => _isUserFrame(f.file)).toList();
+    _frames.clear();
+    if (frames.isEmpty) {
+      return const <CompileDiagnostic>[]; // 没有位置信息（例如 import 阶段），不做跳转
     }
-    _lastFrame = null;
 
-    return CompileDiagnostic(
+    final List<CompileDiagnostic> out = <CompileDiagnostic>[];
+    for (int i = 0; i < frames.length - 1; i++) {
+      final _Frame frame = frames[i];
+      final String name = frame.function ?? '<module>';
+      out.add(CompileDiagnostic(
+        severity: DiagnosticSeverity.note,
+        message: '$name() → ${frame.file.split('/').last}:${frame.line}',
+        file: frame.file,
+        line: frame.line,
+      ));
+    }
+
+    final _Frame where = frames.last;
+    out.add(CompileDiagnostic(
       severity: DiagnosticSeverity.error,
       message: message.isEmpty ? typeName : '$typeName: $message',
       file: where.file,
@@ -199,6 +235,7 @@ class PythonDiagnosticParser {
       hint: _refineHint(typeName, message) ??
           _pythonHints[typeName] ??
           'Python 抛出了 $typeName：结合上面的代码行看一下具体值。',
-    );
+    ));
+    return out;
   }
 }

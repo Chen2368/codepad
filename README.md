@@ -2,8 +2,8 @@
 
 面向平板（华为 HarmonyOS 4.x / Android）的**轻量级移动编程工具**：在平板上直接写、编译、运行 **C** 程序（C++ / Python 排后续阶段），替代装不上的 VS Code。
 
-当前状态：**Phase 3 完成并在真机验证通过（**1.3.0**，C 完整支持 + 闪退取证 + C + Python 双语言，报错可跳行：标准库 43/44 头、自检 7 项、链接失败自动补救、崩溃/内存/生命周期可追溯）** —— C 语言真编译真运行，编译错误可点击跳行、带中文提示，支持多 `.c` 文件与标准输入，内置一键编译器自检。
-`flutter analyze` 无问题、`flutter test` 214 个测试全绿、release APK 20.2 MB（仅 arm64）；C 标准库覆盖见 `scripts\c-coverage-test.ps1`（头文件 43/44、功能组 17/18、真实缺口 0），Python runner 另见 `scripts\python-runner-test.py`（13 个用例）。
+当前状态：**Phase 3 完成并在真机验证通过（**1.4.0**，C 完整支持 + 闪退取证 + C + Python 双语言，报错可跳行：标准库 43/44 头、自检 7 项、链接失败自动补救、崩溃/内存/生命周期可追溯）** —— C 语言真编译真运行，编译错误可点击跳行、带中文提示，支持多 `.c` 文件与标准输入，内置一键编译器自检。
+`flutter analyze` 无问题、`flutter test` 219 个测试全绿、release APK 20.2 MB（仅 arm64）；C 标准库覆盖见 `scripts\c-coverage-test.ps1`（头文件 43/44、功能组 17/18、真实缺口 0），Python runner 另见 `scripts\python-runner-test.py`（13 个用例）。
 
 
 ```bash
@@ -47,6 +47,7 @@ cd codepad
 un-begin/run-end，下次启动即可判断「上次是否死在运行 C 期间」；设置页加「诊断」分区（状态、日志预览、导出 zip、复制报告）。同时把输出改成批量转发（8 KB / 60 ms）并封顶 2 MB，修掉死循环 printf 导致的通道堆积与 OOM 闪退。
 > - **1.2.0（示例可验证 + 停止更干净）**：Python 入门工程新增 `input.py`（敲数字回车，演示 `input()` 与空行结束）与 `stats.py`（字典计数 / 列表推导 / f-string 对齐）；`_Reader` 读到 EOF 时先判断停止标志，用户点「停止」改为抛 `KeyboardInterrupt`，控制台只留一行 [已停止] 而不是一大段 `EOFError` traceback。`scripts\python-runner-test.py` 新增 `TemplateTest`，直接从 `template_catalog.dart` 抠出所有 Python 示例丢给真 Python 跑，断言退出码 0 / 有输出 / 无 stderr。新增 2 个 Dart 测试（共 201）。
 > - **1.3.0（Python 更懂你）**：报错提示从「按异常类型」细化到「按具体消息」—— `SyntaxError` 分清少冒号 / 括号没闭合 / 中文标点 / 字符串引号没闭合，`TypeError` 指出 `str(n)` 的写法，`NameError` / `KeyError` / `ModuleNotFoundError` 把具体名字、键、模块名带进提示（`_refineHint`，10 个新测试）；Python 里回车自动缩进改为认冒号（`if x:` / `for i in y:` / `def f():` 下一行自动缩进一级，`else:` / `elif` / `return` 等自动回退），`CodeIndentFormatter` 新增可配置 `blockSuffixes`，C 仍是 `{`（新增 3 个测试，共 214）。
+> - **1.4.0（整条调用栈都能跳）**：Python 的 traceback 现在不是只报最里面一行 —— `PythonDiagnosticParser.parseLineAll()` 会一次给出整条调用栈，问题面板里外层是「说明」、最里面是「错误」，**点哪一层就跳到哪一层**（`main() → main.py:12`）。标准库 / 运行时的帧自动过滤（`chaquopy`、`site-packages`、`python3.10/`），不会让你跳进看不懂的库文件。新增 5 个测试（共 219）。
 > - **0.3.7（真机日志）**：`stdio.h:46: include file 'stdarg.h' not found` —— tcc 只在自己**可执行文件旁边**找 `include/`，真机上它是 `lib/arm64/libtcc.so`，旁边只有 `.so`；`-B` 只影响 lib/ 不影响 include。修法：命令行补 `-I<toolchain>/tcc/include`（放最后，只补 bionic 没有的编译器自带头）。验收脚本新增第 7 个用例：把编译器搬进没 `include/` 的目录，先复现真机报错、再验证修复。
 >
 > 三处都已修，原因与验证见 [docs/phase3-checklist.md](docs/phase3-checklist.md) 第九～十一节。
@@ -75,19 +76,19 @@ un-begin/run-end，下次启动即可判断「上次是否死在运行 C 期间�
 
 [**⬇ 下载 CodePad（arm64）**](https://github.com/Chen2368/codepad/releases/latest)
 
-- `CodePad-1.3.0-release-arm64.apk` — 20.2 MB，平板上直接安装（**仅 arm64**）
+- `CodePad-1.4.0-release-arm64.apk` — 20.2 MB，平板上直接安装（**仅 arm64**）
 - 调试版需自行构建：`flutter build apk --debug --target-platform android-arm64`
 
 校验（release 包）：
 
 ```
-sha256 D1263DA0EDE06302B3DABF2E2F17A5106D8366E929F32DD10CF086CAAB375CA9
+sha256 9D4446B1887C73219F2C043960503DE4A4E99D22B9727CFD7F0065232CE603F5
 ```
 
 包信息（`aapt2 dump badging` / `dump xmltree` 实测）：
 
 ```
-package: name='com.codepad.codepad' versionCode='33' versionName='1.3.0'
+package: name='com.codepad.codepad' versionCode='34' versionName='1.4.0'
 application-label:'CodePad'
 minSdkVersion:'24'   targetSdkVersion:'36'   compileSdkVersion='36'
 extractNativeLibs='true'
