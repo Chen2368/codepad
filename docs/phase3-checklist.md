@@ -1342,3 +1342,34 @@ Flutter 侧测试 197 → **199**（补了 reset 的两个用例）。
 真 Python 跑一遍，断言退出码 0、有输出、无 stderr —— 这样以后改示例不可能悄悄改坏。
 
 Flutter 侧测试 199 → **201**（新增两个：示例里有 input 交互 / Python 示例不含 C 痕迹）。
+
+### 1.3.0：报错说到具体那一处，回车知道该缩进
+
+1.1.1 的中文提示是按**异常类型**给的（"NameError → 名字未定义"），实际用起来还是不够 ——
+真正的新手错误集中在几条具体消息上。所以新增 `_refineHint(typeName, message)`：
+先按**异常类型 + 消息内容**匹配，命中就给到那一条该怎么改，没命中才退回按类型的通用提示。
+
+| 报错消息（真实 Python 3.10 输出） | 现在的提示 |
+|---|---|
+| `SyntaxError: expected ':'` | 这一行结尾少了冒号（`if` / `for` / `def` / `class` 后面都要 `:`） |
+| `SyntaxError: '(' was never closed` | 括号或引号没有成对闭合 |
+| `SyntaxError: invalid character '，' (U+FF0C)` | 用了中文标点，代码里必须是英文的 `,` `;` `(` `)` `:` |
+| `SyntaxError: unterminated string literal` | 字符串引号没有闭合 |
+| `IndentationError: expected an indented block after 'if' statement` | `if`/`for`/`def` 的下一行必须缩进（4 个空格） |
+| `IndentationError: unexpected indent` | 这行缩进多了 / 前面混了空格和 Tab |
+| `TypeError: can only concatenate str (not "int") to str` | 字符串不能直接加数字，用 `str(n)` 转一下 |
+| `NameError: name 'totl' is not defined` | 名字 `totl` 未定义：检查拼写、大小写、或先赋值 |
+| `KeyError: 'age'` | 字典里没有键 `age`，先用 `in` 判断或用 `.get()` |
+| `ModuleNotFoundError: No module named 'numpy'` | 内置只有标准库，`numpy` 这类第三方库用不了 |
+
+抽出名字/键/模块名用的是 `RegExp`，坑在于**raw string 里反斜杠后的引号会被提前截断**：
+`RegExp(r"^['\"]|['\"]$")` 解析不了，得写 `RegExp(r'''^["']|["']$''')`。
+
+2. **回车自动缩进改成认冒号**：原来 `CodeIndentFormatter` 只在行尾是 `{` 时缩进（C 的规则），
+   Python 里敲完 `if x:` 回车毫无反应。现在 `blockSuffixes` 可配置，
+   `indentBlockSuffixesForLanguage(ProgramLanguage.python)` 返回 `[':', '{']`，C 仍只有 `['{']`
+   （否则 `case 1:` 会被误缩进）。`else:` / `return` / `break` 这类行也会自动回退一级。
+
+验证：`test/python_diagnostic_test.dart` 新增 group「提示细化到具体消息」10 个用例；
+`test/code_editing_helpers_test.dart` 新增 3 个（Python 冒号缩进 / 字典 `{` 缩进 / C 的 `case 1:` 不缩进）。
+Flutter 测试 201 → **214**，`flutter analyze` 无问题。

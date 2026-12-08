@@ -1,14 +1,34 @@
 import 'package:flutter/services.dart';
 
-/// 回车自动缩进：新行沿用上一行的缩进；若上一行以 `{` 结尾，再缩进一级。
+import '../../data/models/program_language.dart';
+
+/// 每种语言里「让下一行缩进一级」的行尾符号。
 ///
+/// - C / C++：`{`
+/// - Python：`:`（if / for / def / class / else），以及 `{`（字典、集合字面量）
+List<String> indentBlockSuffixesForLanguage(ProgramLanguage? language) {
+  if (language == ProgramLanguage.python) {
+    return const <String>[':', '{'];
+  }
+  return const <String>['{'];
+}
+
+/// 回车自动缩进：新行沿用上一行的缩进；若上一行以「开块符号」结尾，再缩进一级。
+///
+/// 开块符号按语言配置：C / C++ 是 `{`，Python 是 `:`（还有 `{`，字典字面量也要缩进）。
 /// 只处理「插入单个字符且插入的是换行」这一种情况，其余编辑原样放行；
 /// 中文输入法组词期间（composing 有效）也直接放行，避免与候选框冲突。
 class CodeIndentFormatter extends TextInputFormatter {
-  const CodeIndentFormatter({this.indent = '    '});
+  const CodeIndentFormatter({
+    this.indent = '    ',
+    this.blockSuffixes = const <String>['{'],
+  });
 
   /// 缩进单位，默认 4 个空格。
   final String indent;
+
+  /// 上一行以其中任意一个结尾时，新行再多缩进一级。
+  final List<String> blockSuffixes;
 
   @override
   TextEditingValue formatEditUpdate(
@@ -60,7 +80,9 @@ class CodeIndentFormatter extends TextInputFormatter {
         text.substring(previousLineStart, previousLineEnd);
     final String leading = _leadingWhitespace(previousLine);
     final String trimmed = previousLine.trimRight();
-    final String extra = trimmed.endsWith('{') ? indent : '';
+    final bool opensBlock =
+        blockSuffixes.any((String suffix) => trimmed.endsWith(suffix));
+    final String extra = opensBlock ? indent : '';
     return '$leading$extra';
   }
 

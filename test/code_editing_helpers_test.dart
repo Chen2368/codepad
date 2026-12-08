@@ -1,4 +1,5 @@
 import 'package:codepad/core/text/code_indent_formatter.dart';
+import 'package:codepad/data/models/program_language.dart';
 import 'package:codepad/features/editor/widgets/symbol_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,6 +34,39 @@ void main() {
     test('没有上一行（文件开头）时不缩进', () {
       const String text = '\n';
       expect(indentAt(text, text.length), '');
+    });
+
+    test('Python：上一行以冒号结尾时缩进一级', () {
+      const CodeIndentFormatter py = CodeIndentFormatter(
+        blockSuffixes: <String>[':', '{'],
+      );
+      const String def = 'def fib(n):\n';
+      expect(py.indentationFor(def, def.length), '    ');
+
+      const String nested = 'def fib(n):\n    if n < 2:\n';
+      expect(py.indentationFor(nested, nested.length), '        ');
+
+      // 普通表达式不缩进
+      const String plain = 'x = 1\n';
+      expect(py.indentationFor(plain, plain.length), '');
+
+      // 字典字面量仍然按 { 缩进
+      const String dict = 'd = {\n';
+      expect(py.indentationFor(dict, dict.length), '    ');
+    });
+
+    test('C 里冒号不触发缩进（避免 case / 三目误判）', () {
+      const CodeIndentFormatter c = CodeIndentFormatter();
+      const String caseLine = '    case 1:\n';
+      expect(c.indentationFor(caseLine, caseLine.length), '    ');
+    });
+
+    test('indentBlockSuffixesForLanguage 按语言给出开块符号', () {
+      expect(indentBlockSuffixesForLanguage(ProgramLanguage.python),
+          <String>[':', '{']);
+      expect(indentBlockSuffixesForLanguage(ProgramLanguage.c), <String>['{']);
+      expect(indentBlockSuffixesForLanguage(ProgramLanguage.cpp), <String>['{']);
+      expect(indentBlockSuffixesForLanguage(null), <String>['{']);
     });
 
     test('插入换行时自动补缩进，并把光标放到缩进之后', () {

@@ -223,8 +223,15 @@ class _CodeEditorViewState extends State<CodeEditorView> {
               enableSuggestions: false,
               style: monoStyle,
               cursorColor: scheme.primary,
-              inputFormatters: const <TextInputFormatter>[
-                CodeIndentFormatter(),
+              inputFormatters: <TextInputFormatter>[
+                CodeIndentFormatter(
+                  blockSuffixes: indentBlockSuffixesForLanguage(
+                    widget.controller is HighlightingTextEditingController
+                        ? (widget.controller as HighlightingTextEditingController)
+                            .language
+                        : null,
+                  ),
+                ),
               ],
               decoration: const InputDecoration(
                 isDense: true,

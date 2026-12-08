@@ -144,4 +144,69 @@ void main() {
       parser.parseLine('  File "/w/a.py", line 11, in h');
       expect(parser.parseLine('TypeError: nope')!.line, 11);
     });  });
+
+    group('提示细化到具体消息', () {
+      String hintOf(String typeLine) {
+        final PythonDiagnosticParser parser = PythonDiagnosticParser();
+        parser.parseLine('  File "/w/main.py", line 4, in <module>');
+        final CompileDiagnostic? d = parser.parseLine(typeLine);
+        expect(d, isNotNull, reason: typeLine);
+        return d!.hint!;
+      }
+
+      test('少了冒号', () {
+        expect(hintOf("SyntaxError: expected ':'"), contains('冒号'));
+      });
+
+      test('括号/引号没闭合', () {
+        expect(hintOf("SyntaxError: '(' was never closed"), contains('配对'));
+      });
+
+      test('中文标点', () {
+        expect(
+          hintOf("SyntaxError: invalid character '，' (U+FF0C)"),
+          contains('中文标点'),
+        );
+      });
+
+      test('字符串引号没闭合', () {
+        expect(
+          hintOf('SyntaxError: unterminated string literal (detected at line 4)'),
+          contains('引号没有闭合'),
+        );
+      });
+
+      test('冒号下一行没缩进', () {
+        expect(
+          hintOf('IndentationError: expected an indented block after '
+              "'if' statement on line 3"),
+          contains('必须缩进'),
+        );
+      });
+
+      test('str 和 int 相加', () {
+        expect(
+          hintOf('TypeError: can only concatenate str (not "int") to str'),
+          contains('str(n)'),
+        );
+      });
+
+      test('名字未定义时带上具体名字', () {
+        expect(hintOf("NameError: name 'totl' is not defined"), contains('totl'));
+      });
+
+      test('字典键不存在时带上具体键', () {
+        expect(hintOf("KeyError: 'age'"), contains('age'));
+      });
+
+      test('模块不存在时带上模块名，并说明只内置标准库', () {
+        final String hint = hintOf("ModuleNotFoundError: No module named 'numpy'");
+        expect(hint, contains('numpy'));
+        expect(hint, contains('标准库'));
+      });
+
+      test('没有更具体建议时退回按类型的通用提示', () {
+        expect(hintOf('ZeroDivisionError: division by zero'), contains('除以 0'));
+      });
+    });
 }

@@ -33,6 +33,105 @@ const Map<String, String> _pythonHints = <String, String>{
   'RuntimeError': '运行时错误：看具体信息，常见于改了正在遍历的集合。',
 };
 
+/// 同一个异常类型下，不同消息的修法差别很大，所以再按消息细化一层。
+/// 返回 null 表示没有更具体的建议，沿用按类型的通用提示。
+String? _refineHint(String typeName, String message) {
+  final String m = message.toLowerCase();
+
+  if (typeName == 'SyntaxError') {
+    if (m.contains("expected ':'")) {
+      return '这一行末尾少了冒号 `:` —— if / for / while / def / class 后面都要有冒号。';
+    }
+    if (m.contains('was never closed') ||
+        m.contains('unexpected eof') ||
+        m.contains('unmatched')) {
+      return '括号或引号没有配对：数一下 ( ) [ ] { } 和 " \' 是不是成对。';
+    }
+    if (m.contains('unterminated string') ||
+        m.contains('eol while scanning string literal')) {
+      return '字符串的引号没有闭合：这一行的 " 或 \' 少了一半。';
+    }
+    if (m.contains('invalid character') ||
+        m.contains('invalid non-printable') ||
+        m.contains('invalid decimal literal')) {
+      return '出现了非法字符：中文标点（， ： ； （ ） " "）或全角空格，都要换成英文半角。';
+    }
+    if (m.contains('invalid syntax')) {
+      return '这行语法不通：常见原因是少了括号/冒号、多打了字符，或上一行的括号没闭合。';
+    }
+    return null;
+  }
+
+  if (typeName == 'IndentationError') {
+    if (m.contains('expected an indented block')) {
+      return '冒号的下一行必须缩进（通常 4 个空格）。';
+    }
+    if (m.contains('unexpected indent')) {
+      return '这一行缩进多了：它和上一行是同级的，不该再缩进。';
+    }
+    if (m.contains('unindent does not match')) {
+      return '回退缩进的空格数对不上上一层：检查这一行行首空格数。';
+    }
+    return null;
+  }
+
+  if (typeName == 'TypeError') {
+    if (m.contains('can only concatenate str')) {
+      return '字符串不能直接和数字相加：用 str(n) 或改成 f-string（f"{s}{n}"）。';
+    }
+    if (m.contains('not supported between instances')) {
+      return '两个不同类型的数据不能比较大小：先统一类型（例如都转成 int）。';
+    }
+    if (m.contains('takes') && m.contains('argument')) {
+      return '函数调用时参数个数或名字不对：对照 def 的定义看一下。';
+    }
+    if (m.contains("'str' object is not callable")) {
+      return '你把字符串当函数用了：去掉后面多余的一对括号，或者检查变量是不是覆盖了函数名。';
+    }
+    return null;
+  }
+
+  if (typeName == 'NameError') {
+    final RegExpMatch? hit =
+        RegExp(r"name '([^']+)' is not defined").firstMatch(message);
+    if (hit != null) {
+      final String name = hit.group(1)!;
+      return '名字 $name 未定义：检查拼写，或在用之前先赋值 / import（大小写敏感）。';
+    }
+    return null;
+  }
+
+  if (typeName == 'AttributeError') {
+    final RegExpMatch? hit =
+        RegExp(r"'([^']+)' object has no attribute '([^']+)'")
+            .firstMatch(message);
+    if (hit != null) {
+      return '${hit.group(1)} 类型没有 ${hit.group(2)} 这个方法/属性：名字拼错，或该类型本来就不支持。';
+    }
+    return null;
+  }
+
+  if (typeName == 'KeyError') {
+    final String key = message.replaceAll(RegExp(r'''^["']|["']$'''), '');
+    if (key.isNotEmpty && key.length <= 20) {
+      return '字典里没有键 $key：先判断 `if k in d:` 或用 d.get($key, 默认值)。';
+    }
+    return null;
+  }
+
+  if (typeName == 'ModuleNotFoundError') {
+    final RegExpMatch? hit =
+        RegExp(r"No module named '([^']+)'").firstMatch(message);
+    if (hit != null) {
+      return '没有名为 ${hit.group(1)} 的模块：名字拼错，或它不是标准库'
+          '（本项目只内置标准库，装不了第三方包）。';
+    }
+    return null;
+  }
+
+  return null;
+}
+
 /// traceback 里对某一帧的记录。
 class _Frame {
   const _Frame(this.file, this.line, this.function);
@@ -97,7 +196,8 @@ class PythonDiagnosticParser {
       file: where.file,
       line: where.line,
       column: null,
-      hint: _pythonHints[typeName] ??
+      hint: _refineHint(typeName, message) ??
+          _pythonHints[typeName] ??
           'Python 抛出了 $typeName：结合上面的代码行看一下具体值。',
     );
   }
