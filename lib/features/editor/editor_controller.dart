@@ -11,6 +11,7 @@ import '../../data/models/source_file.dart';
 import '../../data/repositories/project_repository.dart';
 import '../../runtime/compile_diagnostic.dart';
 import '../../runtime/python_diagnostic.dart';
+import '../../runtime/python_lint.dart';
 import '../../core/text/undo_stack.dart';
 import '../../runtime/runtime_engine.dart';
 import 'highlight/code_palette.dart';
@@ -536,6 +537,17 @@ class EditorController extends ChangeNotifier {
 
   /// 运行前体检：全角标点这类「编译器报错很难懂」的问题，提前说清楚。
   void _lintBeforeRun(SourceFile file) {
+    if ((file.language ?? _project.language) == ProgramLanguage.python) {
+      for (final CompileDiagnostic finding
+          in PythonImportLint.check(file.content, file: file.path)) {
+        _console.add(ConsoleMessage(
+          text: '⚠ ${finding.message}',
+          level: ConsoleLevel.hint,
+          diagnostic: finding,
+        ));
+      }
+      return;
+    }
     for (final SourceLintFinding finding in SourceLint.check(file.content)) {
       _console.add(ConsoleMessage(
         text: '⚠ ${finding.message}',

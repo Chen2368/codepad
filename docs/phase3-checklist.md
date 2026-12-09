@@ -1405,3 +1405,27 @@ ZeroDivisionError: division by zero
 验证：新增 group「多帧 traceback：每层都能跳」5 个用例（两层调用两条诊断且顺序正确 /
 `parseLine` 仍返回最深帧 / 标准库帧被过滤 / 全库栈不出诊断 / 新 traceback 不继承旧帧）。
 Flutter 测试 214 → **219**。
+
+### 1.5.0：还没运行，就知道这个库装不了
+
+平板上装不了第三方包（Chaquopy 只打包了标准库），但用户在编辑框里敲 `import numpy`
+时代码看起来完全正常 —— 点运行，等解释器启动，然后被一大段 `ModuleNotFoundError` 打脸。
+
+新增 `lib/runtime/python_lint.dart`：运行前按行扫 import，顶层模块名不在
+`pythonStdlibModules`（Python 3.10 标准库白名单，约 200 个）里就报一条 `warning`，
+带 `file` + `line`，所以和编译错误一样能在控制台点和跳行。
+
+细节都是为了不误报：
+- 先剥掉行尾 `# 注释`，再匹配 `^import ...` / `^from x.y import ...`；
+- `from .local import helper` 是相对导入（本工程模块），直接跳过；
+- 三引号字符串（常在示例里写 SQL 或文档）整体跳过，靠 `_openedTriple` 判断
+  「这一行开了三引号且同行的后面没有再闭合」，跨行持续到下一次出现三引号；
+- `import os, numpy, sys` 一行多个时，命中一个就报一条，不重复刷屏；
+- `limit` 默认 3 条，避免一个文件几十个第三方导入把控制台刷满。
+
+`editor_controller._lintBeforeRun` 现在分语言：Python 走 `PythonImportLint`，
+C 仍走 `SourceLint`（全角标点）。
+
+验证：新增 `test/python_lint_test.dart` 8 个用例（标准库不报警 / 第三方报警且行号正确 /
+from 导入也检查 / 注释不算 / 三引号字符串不算 / limit 上限 / 一行多个只报一条 /
+白名单抽查 20 个常见模块）。Flutter 测试 219 → **227**，`flutter analyze` 无问题。
