@@ -26,6 +26,7 @@ import 'widgets/find_bar.dart';
 import 'widgets/output_console.dart';
 import 'widgets/outline_panel.dart';
 import 'widgets/problems_panel.dart';
+import 'widgets/search_panel.dart';
 import 'widgets/run_sheet.dart';
 
 /// 编辑器页面：工具栏 + 文件标签 + 代码区 + 控制台。
@@ -67,6 +68,8 @@ class _EditorPageState extends State<EditorPage> {
   bool _showTree = true;
   bool _problemsOpen = false;
   bool _outlineOpen = false;
+  bool _searchOpen = false;
+  String _searchQuery = '';
 
   @override
   void initState() {
@@ -109,7 +112,14 @@ class _EditorPageState extends State<EditorPage> {
         const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
         const SingleActivator(LogicalKeyboardKey.keyF, control: true): () {
           setState(() {
+            _searchOpen = !_searchOpen;
+            _findOpen = false;
+          });
+        },
+        const SingleActivator(LogicalKeyboardKey.keyP, control: true): () {
+          setState(() {
             _findOpen = !_findOpen;
+            _searchOpen = false;
           });
         },
         const SingleActivator(LogicalKeyboardKey.enter, control: true):
@@ -425,9 +435,18 @@ class _EditorPageState extends State<EditorPage> {
             _outlineOpen = !_outlineOpen;
             if (_outlineOpen) {
               _problemsOpen = false;
+              _searchOpen = false;
             }
           }),
           outlineVisible: _outlineOpen,
+          onToggleSearch: () => setState(() {
+            _searchOpen = !_searchOpen;
+            if (_searchOpen) {
+              _problemsOpen = false;
+              _outlineOpen = false;
+            }
+          }),
+          searchVisible: _searchOpen,
           onToggleComment: () => setState(_controller.toggleCommentLines),
           onDuplicateLine: () => setState(_controller.duplicateLine),
           onDeleteLine: () => setState(_controller.deleteLine),
@@ -503,6 +522,32 @@ class _EditorPageState extends State<EditorPage> {
               onTapEntry: (OutlineEntry entry) => _controller.jumpToLine(entry.line),
               onClose: () => setState(() {
                 _outlineOpen = false;
+              }),
+            ),
+          ),
+        if (_searchOpen)
+          SizedBox(
+            height: 168,
+            child: SearchPanel(
+              matches: searchProject(
+                <String, String>{
+                  for (final SourceFile file in _controller.project.files)
+                    file.path: file.content,
+                },
+                _searchQuery,
+                caseSensitive: false,
+              ),
+              onQueryChanged: (String value) => setState(() {
+                _searchQuery = value;
+              }),
+              onTapMatch: (ProjectMatch match) =>
+                  _controller.openProjectMatch(
+                    match.path,
+                    match.start,
+                    match.length,
+                  ),
+              onClose: () => setState(() {
+                _searchOpen = false;
               }),
             ),
           ),

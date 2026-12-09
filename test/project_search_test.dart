@@ -64,5 +64,27 @@ void main() {
       expect(results.single.preview.endsWith('…'), isTrue);
       expect(results.single.preview.length, lessThanOrEqualTo(121));
     });
+
+    test('大小写不敏感可选', () {
+      final Map<String, String> files = <String, String>{
+        'a.c': 'int Printf(void) { return 0; }',
+      };
+      expect(searchProject(files, 'printf'), isEmpty);
+      expect(
+        searchProject(files, 'printf', caseSensitive: false),
+        hasLength(1),
+      );
+    });
+
+    test('列号与偏移能对上', () {
+      final Map<String, String> files = <String, String>{
+        'a.c': 'int x;\nint abc;\n',
+      };
+      final ProjectMatch match = searchProject(files, 'abc').single;
+      expect(match.line, 2);
+      expect(match.column, 5);
+      expect(match.start, 'int x;\nint '.length);
+      expect(match.length, 3);
+    });
   });
 }

@@ -23,6 +23,8 @@ class EditorToolbar extends StatelessWidget {
     this.problemCount = 0,
     this.onToggleOutline,
     this.outlineVisible = false,
+    this.onToggleSearch,
+    this.searchVisible = false,
     this.onToggleComment,
     this.onDuplicateLine,
     this.onDeleteLine,
@@ -56,6 +58,8 @@ class EditorToolbar extends StatelessWidget {
   /// 打开 / 收起「大纲」面板。
   final VoidCallback? onToggleOutline;
   final bool outlineVisible;
+  final VoidCallback? onToggleSearch;
+  final bool searchVisible;
 
   /// 注释 / 取消注释选中行（快捷键 Ctrl+/）。
   final VoidCallback? onToggleComment;
@@ -199,6 +203,16 @@ class EditorToolbar extends StatelessWidget {
                   Icons.format_list_bulleted,
                   size: 19,
                   color: outlineVisible ? palette.accent : palette.textMuted,
+                ),
+              ),
+            if (onToggleSearch != null)
+              IconButton(
+                tooltip: searchVisible ? '收起搜索面板' : '工程内查找（Ctrl+F）',
+                onPressed: onToggleSearch,
+                icon: Icon(
+                  Icons.search,
+                  size: 20,
+                  color: searchVisible ? palette.accent : palette.textMuted,
                 ),
               ),
             if (onToggleComment != null)

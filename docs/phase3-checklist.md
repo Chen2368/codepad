@@ -1783,3 +1783,27 @@ Flutter 全量 316 → **324**，`flutter analyze` 无问题。
 
 验证：`test/local_symbols_test.dart` 加 2 个用例（跨文件命中标「工程」、跨文件同名去重），
 Flutter 全量 324 → **326**，`flutter analyze` 无问题。
+
+---
+
+## 第三十九节：1.19.0，工程内查找
+
+问题：长工程里找一个名字，以前只能靠「文件查找」按文件名猜；
+不知道在哪个文件里、更不知道在第几行。平板上没有 Ctrl+Shift+F 那种全局搜索。
+
+做法：
+- 底层其实早就有 `lib/core/text/project_search.dart`（`matchInFile` / `searchProject`，
+  纯逻辑、一直没接界面）：先把每行的起始偏移算好，再逐个命中定位行号/列号，
+  不重复数换行；命中行过长会裁剪到 120 字。
+- 新增 `lib/features/editor/widgets/search_panel.dart`：查询框 + 命中列表，
+  一条一行显示 `preview` 与 `文件:行号`，点一条回调 `openProjectMatch(path, start, length)`
+  —— 切文件并把光标选中命中片段。
+- `EditorPage` 加 `_searchOpen` / `_searchQuery`，工具栏加搜索按钮，**Ctrl+F** 开合
+  （文件查找改为 **Ctrl+P**，两者互斥不会叠在一起）；`caseSensitive: false`。
+
+已知取舍：只查找、不替换（替换的撤销语义在平板上风险大）；结果上限 200 条；
+每次输入都重扫全工程（工程小，可接受）。
+
+验证：`test/project_search_test.dart` 新增 2 个用例（大小写不敏感、列号与偏移）、
+`test/search_panel_test.dart` 3 个用例（提示、预览与文件:行号、点击回调），
+Flutter 全量 326 → **331**，`flutter analyze` 无问题。
