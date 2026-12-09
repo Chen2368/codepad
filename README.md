@@ -91,7 +91,7 @@ un-begin/run-end，下次启动即可判断「上次是否死在运行 C 期间�
 校验（release 包，即 GitHub Release 上那个文件）：
 
 ```
-sha256 9d039a93d601952d1a5a1b64d0a37107fd18c70cad1704c0904cefe132c34bd0
+sha256 092a42d728d4f191560f16879852837cc0dcff18471d4ba77cfcd037fed0fb89
 ```
 
 包信息（`aapt2 dump badging` / `dump xmltree` 实测）：
