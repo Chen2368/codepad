@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/text/autopair.dart';
 import '../../../core/text/code_indent_formatter.dart';
 import '../../../core/text/completion.dart';
 import '../../../core/text/indent_selection.dart';
@@ -270,6 +271,7 @@ class _CodeEditorViewState extends State<CodeEditorView> {
                   style: monoStyle,
                   cursorColor: scheme.primary,
                   inputFormatters: <TextInputFormatter>[
+                    AutoPairFormatter(),
                     CodeIndentFormatter(
                       blockSuffixes: indentBlockSuffixesForLanguage(
                         widget.controller is HighlightingTextEditingController

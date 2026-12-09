@@ -1718,3 +1718,24 @@ Flutter 全量 249 → **258**，`flutter analyze` 无问题。
 验证：`test/line_ops_test.dart` 15 个纯函数用例、
 `test/line_ops_controller_test.dart` 2 个控制器用例，Flutter 全量 289 → **306**，
 `flutter analyze` 无问题。
+
+## 第三十六节：1.16.0，自动配全括号与引号
+
+平板上敲代码，最费手指的是右括号和右引号 —— 每打一个 `(` 都得再找一次 `)`。
+这一节让左括号、左引号自己带出另一半。
+
+做法：
+- `lib/core/text/autopair.dart` 的 `AutoPairFormatter extends TextInputFormatter`：
+  - 只处理「光标处插入单个字符、无选区、无输入法组合」的直击键，粘贴和多字符输入不动；
+  - 输入 `(` `[` `{` `"` `'` 时在光标后补上对应右字符，光标停在新插入的左字符之后；
+  - 光标后面正好已经是那个右字符时，输入右字符只是把光标移过去，不会多打一个；
+  - 引号前面/后面紧挨字母数字时不配对（`it's` 不会变成 `it''s`）；
+  - 光标后面已经是右括号时，左括号不再多补一层（`f()` 后面再打 `(` 不会变 `f(()))`）。
+- 挂进 `CodeEditorView` 的 `TextField.inputFormatters`，排在 `CodeIndentFormatter` 前面
+  —— 配全先发生，回车缩进的判断就基于补全之后的文本。
+
+已知取舍：不做「选中一段再打左括号把它包起来」（选区场景直接放行，交给系统默认行为）；
+不处理 `/* */` 这类多字符配对；配全后的文本和普通输入一样走 `onChanged` → `updateContent`。
+
+验证：`test/autopair_test.dart` 10 个用例（补全、跳过去、词中引号、紧贴右括号、
+输入法组合、粘贴、选区），Flutter 全量 306 → **316**，`flutter analyze` 无问题。
