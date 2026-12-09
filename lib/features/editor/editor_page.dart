@@ -120,6 +120,8 @@ class _EditorPageState extends State<EditorPage> {
             _controller.undo,
         const SingleActivator(LogicalKeyboardKey.keyY, control: true):
             _controller.redo,
+        const SingleActivator(LogicalKeyboardKey.slash, control: true):
+            _controller.toggleCommentLines,
       },
       child: Focus(autofocus: true, child: child),
     );
@@ -418,6 +420,7 @@ class _EditorPageState extends State<EditorPage> {
             }
           }),
           outlineVisible: _outlineOpen,
+          onToggleComment: () => setState(_controller.toggleCommentLines),
           onOpenFileTree: narrow
               ? () => _scaffoldKey.currentState?.openDrawer()
               : null,

@@ -1,9 +1,9 @@
-# CodePad
+﻿# CodePad
 
 面向平板（华为 HarmonyOS 4.x / Android）的**轻量级移动编程工具**：在平板上直接写、编译、运行 **C** 程序（C++ / Python 排后续阶段），替代装不上的 VS Code。
 
-当前状态：**Phase 3 完成并在真机验证通过（**1.13.0**，C 完整支持 + 闪退取证 + C + Python 双语言，报错可跳行、函数大纲可跳转、Tab 整块缩进：标准库 43/44 头、自检 7 项、链接失败自动补救、崩溃/内存/生命周期可追溯）** —— C 语言真编译真运行，编译错误可点击跳行、带中文提示，支持多 `.c` 文件与标准输入，内置一键编译器自检。
-`flutter analyze` 无问题、`flutter test` 276 个测试全绿、release APK 20.2 MB（仅 arm64）；C 标准库覆盖见 `scripts\c-coverage-test.ps1`（头文件 43/44、功能组 17/18、真实缺口 0），Python runner 另见 `scripts\python-runner-test.py`（18 个用例）。
+当前状态：**Phase 3 完成并在真机验证通过（**1.14.0**，C 完整支持 + 闪退取证 + C + Python 双语言，报错可跳行、函数大纲可跳转、Tab 整块缩进、Ctrl+/ 一键注释：标准库 43/44 头、自检 7 项、链接失败自动补救、崩溃/内存/生命周期可追溯）** —— C 语言真编译真运行，编译错误可点击跳行、带中文提示，支持多 `.c` 文件与标准输入，内置一键编译器自检。
+`flutter analyze` 无问题、`flutter test` 289 个测试全绿、release APK 20.2 MB（仅 arm64）；C 标准库覆盖见 `scripts\c-coverage-test.ps1`（头文件 43/44、功能组 17/18、真实缺口 0），Python runner 另见 `scripts\python-runner-test.py`（18 个用例）。
 
 
 ```bash
@@ -48,6 +48,7 @@ un-begin/run-end，下次启动即可判断「上次是否死在运行 C 期间�
 > - **1.2.0（示例可验证 + 停止更干净）**：Python 入门工程新增 `input.py`（敲数字回车，演示 `input()` 与空行结束）与 `stats.py`（字典计数 / 列表推导 / f-string 对齐）；`_Reader` 读到 EOF 时先判断停止标志，用户点「停止」改为抛 `KeyboardInterrupt`，控制台只留一行 [已停止] 而不是一大段 `EOFError` traceback。`scripts\python-runner-test.py` 新增 `TemplateTest`，直接从 `template_catalog.dart` 抠出所有 Python 示例丢给真 Python 跑，断言退出码 0 / 有输出 / 无 stderr。新增 2 个 Dart 测试（共 201）。
 > - **1.3.0（Python 更懂你）**：报错提示从「按异常类型」细化到「按具体消息」—— `SyntaxError` 分清少冒号 / 括号没闭合 / 中文标点 / 字符串引号没闭合，`TypeError` 指出 `str(n)` 的写法，`NameError` / `KeyError` / `ModuleNotFoundError` 把具体名字、键、模块名带进提示（`_refineHint`，10 个新测试）；Python 里回车自动缩进改为认冒号（`if x:` / `for i in y:` / `def f():` 下一行自动缩进一级，`else:` / `elif` / `return` 等自动回退），`CodeIndentFormatter` 新增可配置 `blockSuffixes`，C 仍是 `{`（新增 3 个测试，共 214）。
 > - **1.4.0（整条调用栈都能跳）**：Python 的 traceback 现在不是只报最里面一行 —— `PythonDiagnosticParser.parseLineAll()` 会一次给出整条调用栈，问题面板里外层是「说明」、最里面是「错误」，**点哪一层就跳到哪一层**（`main() → main.py:12`）。标准库 / 运行时的帧自动过滤（`chaquopy`、`site-packages`、`python3.10/`），不会让你跳进看不懂的库文件。新增 5 个测试（共 219）。
+> - **1.14.0（一键注释）**：选中几行按 **Ctrl+/**（或点工具栏的注释按钮）整块加注释、再按一次全部取消 —— Python 用 `#`、C / C++ 用 `//`；前缀插在缩进之后，缩进不掉、空白行不会多出尾随注释。工具栏按钮对只有手指的平板场景同样可用。顺带把 `EditorController.toggleCommentLines()` 接进 `updateContent`，撤销和自动保存都跟着走。新增 13 个测试（共 289）。
 > - **1.13.0（Tab 整块缩进）**：选中多行按 **Tab** 整块缩进、**Shift+Tab** 整块退回，光标不在选区里就只动当前行；缩进单位统一 4 空格，空行不会被塞上尾随空格（Python 里那会触发缩进告警）。接的是 `Shortcuts`/`Actions`，所以物理键盘和系统键盘的 Tab 都能用；底部符号条的「Tab」按钮现在也按选区整块缩进，并新加「⇤」反缩进按钮 —— 平板上不用外接键盘也能成块整理代码。顺手修掉一个老问题：**快捷条、补全条、Tab 这三处由程序改写的文本以前不触发 `onChanged`**，导致插入的符号/补全内容在切文件或重启后丢失，现在都会立刻同步到工程并自动保存。新增 15 个测试（共 276）。
 > - **1.12.0（大纲：长文件不再靠滚）**：工具栏新增「大纲」按钮 —— 编辑器下方列出当前文件的函数 / 类 / 结构体，点一条就跳到那一行。Python 按缩认识 `def` / `async def` / `class`，类里的方法缩进一层；三引号字符串和 `#` 注释里的假函数不会混进来（Tab 缩进也按 4 空格折算）。C / C++ 认 `类型 名字(参数) {` 形式的函数、`struct` / `typedef` 类型，`if` / `for` / `while` 这类控制语句和 `//`、`/* */` 注释里的内容都排除。纯 Dart 字符串扫描，打字时实时刷新。新增 9 个测试（共 258）。
 > - **1.11.0（子目录里的包也能 import）**：1.9.0/1.10.0 只把工程内的 `.py` 打平放在一层目录，`pkg/util.py` 会被压成 `util.py`。现在**目录结构原样保留**，并把工程根目录一起交给运行器 —— `import pkg.util`、`from pkg.util import add`、`pkg/__init__.py` 都按标准 Python 语义工作；路径里的 `..` / `.` 会被丢掉，写文件跑不出临时目录。新增 2 个 Dart 用例与 2 个运行器用例（共 249）。
@@ -85,19 +86,19 @@ un-begin/run-end，下次启动即可判断「上次是否死在运行 C 期间�
 
 [**⬇ 下载 CodePad（arm64）**](https://github.com/Chen2368/codepad/releases/latest)
 
-- `CodePad-1.13.0-release-arm64.apk` — 20.2 MB（21 211 587 字节），平板上直接安装（**仅 arm64**）
+- `CodePad-1.14.0-release-arm64.apk` — 20.2 MB（21 215 035 字节），平板上直接安装（**仅 arm64**）
 - 调试版需自行构建：`flutter build apk --debug --target-platform android-arm64`
 
 校验（release 包，即 GitHub Release 上那个文件）：
 
 ```
-sha256 092a42d728d4f191560f16879852837cc0dcff18471d4ba77cfcd037fed0fb89
+sha256 29ee783b1305326bd9b38f0b6d877d62fbc93a975ab62f3e2da45f332c7d52b8
 ```
 
 包信息（`aapt2 dump badging` / `dump xmltree` 实测）：
 
 ```
-package: name='com.codepad.codepad' versionCode='43' versionName='1.13.0'
+package: name='com.codepad.codepad' versionCode='44' versionName='1.14.0'
 application-label:'CodePad'
 minSdkVersion:'24'   targetSdkVersion:'36'   compileSdkVersion='36'
 extractNativeLibs='true'

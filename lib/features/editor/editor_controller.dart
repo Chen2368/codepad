@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../../core/text/line_offsets.dart';
+import '../../core/text/toggle_comment.dart';
 import '../../data/models/console_message.dart';
 import '../../data/models/program_language.dart';
 import '../../data/models/project.dart';
@@ -503,6 +504,27 @@ class EditorController extends ChangeNotifier {
     final int offset = offsetForLine(controller.text, line);
     controller.selection = TextSelection.collapsed(offset: offset);
     notifyListeners();
+  }
+
+  /// 注释 / 取消注释当前选区（Ctrl+/）。没有选区就处理光标那一行。
+  ///
+  /// 走 [updateContent]，所以撤销栈、自动保存都会跟上。
+  void toggleCommentLines() {
+    if (_tabs.isEmpty) {
+      return;
+    }
+    final SourceFile file = activeFile;
+    final TextEditingController controller = controllerFor(file);
+    final TextEditingValue next = toggleComment(
+      controller.value,
+      prefix: commentPrefixFor(file.language),
+    );
+    if (next.text == controller.value.text &&
+        next.selection == controller.value.selection) {
+      return;
+    }
+    controller.value = next;
+    updateContent(file.path, next.text);
   }
 
   /// 跳到当前文件的某一行（大纲点击用），行号 1 起算。

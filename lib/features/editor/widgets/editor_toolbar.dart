@@ -23,6 +23,7 @@ class EditorToolbar extends StatelessWidget {
     this.problemCount = 0,
     this.onToggleOutline,
     this.outlineVisible = false,
+    this.onToggleComment,
     this.onOpenFileTree,
   });
 
@@ -51,6 +52,9 @@ class EditorToolbar extends StatelessWidget {
   /// 打开 / 收起「大纲」面板。
   final VoidCallback? onToggleOutline;
   final bool outlineVisible;
+
+  /// 注释 / 取消注释选中行（快捷键 Ctrl+/）。
+  final VoidCallback? onToggleComment;
 
   /// 窄屏时显示“文件树”按钮（打开抽屉）；宽屏下常驻文件树，传 null 即可隐藏。
   final VoidCallback? onOpenFileTree;
@@ -185,6 +189,16 @@ class EditorToolbar extends StatelessWidget {
                   Icons.format_list_bulleted,
                   size: 19,
                   color: outlineVisible ? palette.accent : palette.textMuted,
+                ),
+              ),
+            if (onToggleComment != null)
+              IconButton(
+                tooltip: '注释 / 取消注释选中行（Ctrl+/）',
+                onPressed: onToggleComment,
+                icon: Icon(
+                  Icons.edit_note,
+                  size: 20,
+                  color: palette.textMuted,
                 ),
               ),
             IconButton(

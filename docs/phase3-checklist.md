@@ -1661,3 +1661,36 @@ Flutter 全量 249 → **258**，`flutter analyze` 无问题。
 断言内容与 `onChanged` 都到位）、`test/code_editing_helpers_test.dart` 新增 3 个
 （快捷条整块缩进 / 反缩进 / 插符号后回调），Flutter 全量 258 → **276**，
 `flutter analyze` 无问题。
+
+## 第三十四节：1.14.0，一键注释（Ctrl+/）
+
+调代码时最常做的两个动作，一个是缩进（1.13.0），另一个就是「这段先注释掉试试」。
+平板上没有 Ctrl+/，长按选择再手打 `#` / `//` 很别扭；而且 C 里要一行行加、行首缩进
+还得对齐。这一节给一个整块切换的注释开关。
+
+做法：
+
+- 纯函数 `lib/core/text/toggle_comment.dart`：
+  - `commentPrefixFor(ProgramLanguage?)`：Python 给 `#`，C / C++ 给 `//`，语言未知按 `//`。
+  - `toggleComment(TextEditingValue, {required String prefix})`：
+    选区覆盖的每一行都处理（没选区就只处理光标那一行）。先把块按 `\n` 切开，
+    逐行找第一个非空白字符的位置 `fns`；
+    - **全部有内容的行都已带前缀** → 取消注释：删掉 `fns` 处的 `prefix`，紧跟的一个空格也删；
+    - 否则 → 加注释：在 `fns` 处插入 `prefix + ' '`。
+  - 前缀插在缩进**之后**，所以 `    y()` 变成 `    # y()` 而不是 `#     y()`；
+    纯空白行原样保留，不会给空行塞尾随的 `// `。
+  - 选区停在下一行行首时，那一行不算进来；空块（全空白）直接返回原值。
+  - 光标（无选区）时按「改变只作用于 `fns` 之后」映射新位置，光标停在原词附近。
+- `EditorController.toggleCommentLines()`：读当前文件语言拿前缀，写回文本控制器后
+  走 `updateContent` —— 撤销栈、`dirty` 标记、自动保存都会跟上。
+- 入口两个：工具栏「注释 / 取消注释选中行」按钮（`Icons.edit_note`），
+  和快捷键 `Ctrl+/`（`SingleActivator(LogicalKeyboardKey.slash, control: true)`）。
+
+已知取舍：只做行注释，不做 `/* ... */` 块注释；也不判断 `#` / `//` 是否在字符串里
+（行首判断已经够用，真要精确得走词法分析）。混合状态（一半注释一半没注释）按
+「全部加注释」处理，连按两次能回到全没注释。
+
+验证：`test/toggle_comment_test.dart` 9 个纯函数用例（Python / C 前缀、整块加与取消、
+缩进保留、空白行不动、混合状态、光标行、撤销后恢复原样），
+`test/toggle_comment_controller_test.dart` 4 个控制器用例（内容同步、两次切换、
+光标行、撤销），Flutter 全量 276 → **289**，`flutter analyze` 无问题。
