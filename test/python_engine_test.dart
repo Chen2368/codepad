@@ -6,6 +6,7 @@ import 'package:codepad/data/models/source_file.dart';
 import 'package:codepad/runtime/python_runtime_engine.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -151,8 +152,62 @@ void main() {
 
     expect(File('$dir${Platform.pathSeparator}main.py').existsSync(), isTrue);
     expect(File('$dir${Platform.pathSeparator}util.py').existsSync(), isTrue);
-    expect(File('$dir${Platform.pathSeparator}extra.py').existsSync(), isTrue);
+    // 子目录结构要原样保留，否则 `import pkg.util` 找不到
+    expect(
+      File('$dir${Platform.pathSeparator}lib${Platform.pathSeparator}extra.py')
+          .existsSync(),
+      isTrue,
+    );
     expect(File('$dir${Platform.pathSeparator}notes.txt').existsSync(), isFalse);
+  });
+
+  test('主文件在子目录里时也保留目录结构，并把工程根目录告诉原生侧', () async {
+    final PythonRuntimeEngine engine =
+        PythonRuntimeEngine(workDir: workDir, channel: channel);
+    addTearDown(engine.dispose);
+
+    await engine.run(
+      const SourceFile(path: 'pkg/main.py', content: 'from pkg.util import add\n'),
+      projectFiles: const <SourceFile>[
+        SourceFile(path: 'pkg/main.py', content: 'from pkg.util import add\n'),
+        SourceFile(path: 'pkg/util.py', content: 'def add(a, b):\n    return a + b\n'),
+      ],
+    );
+
+    final Map<Object?, Object?> args =
+        calls.firstWhere((MethodCall c) => c.method == 'run').arguments
+            as Map<Object?, Object?>;
+    final String script = args['path'] as String;
+    expect(script, endsWith('pkg${Platform.pathSeparator}main.py'));
+    expect(
+      File('${File(script).parent.path}${Platform.pathSeparator}util.py')
+          .existsSync(),
+      isTrue,
+    );
+    expect(args['root'], File(script).parent.parent.path);
+  });
+
+  test('工程里的 .. 不会写到临时目录外面', () async {
+    final PythonRuntimeEngine engine =
+        PythonRuntimeEngine(workDir: workDir, channel: channel);
+    addTearDown(engine.dispose);
+
+    await engine.run(
+      script,
+      projectFiles: const <SourceFile>[
+        SourceFile(path: '../../evil.py', content: 'print(1)\n'),
+      ],
+    );
+
+    final Map<Object?, Object?> runArgs =
+        calls.firstWhere((MethodCall c) => c.method == 'run').arguments
+            as Map<Object?, Object?>;
+    final String dir = File(runArgs['path'] as String).parent.path;
+    expect(File('$dir${Platform.pathSeparator}evil.py').existsSync(), isTrue);
+    expect(
+      File(p.join(p.dirname(workDir.path), 'evil.py')).existsSync(),
+      isFalse,
+    );
   });
 
   test('主文件与同名兄弟文件冲突时，跑的是编辑器里那份', () async {

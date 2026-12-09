@@ -97,7 +97,7 @@ def _tracer(frame, event, arg):
     return _tracer
 
 
-def run(path, out_cb, err_cb, read_line, argv):
+def run(path, out_cb, err_cb, read_line, argv, root=""):
     """执行一个 .py 文件。返回退出码（0 正常，1 异常，130 被中断）。"""
     _STOP["value"] = False
 
@@ -114,13 +114,18 @@ def run(path, out_cb, err_cb, read_line, argv):
     # 同工程的其它 .py 与主脚本放在同一目录；不加 sys.path 的话
     # `import util` 一定 ModuleNotFoundError（初学者最难懂的报错之一）。
     script_dir = os.path.dirname(os.path.abspath(path))
-    added_path = script_dir not in sys.path
-    if added_path:
-        sys.path.insert(0, script_dir)
+    # 工程根目录：main.py 在 pkg/ 下时，`import pkg.util` 靠的是根目录在 sys.path 里
+    project_root = os.path.abspath(root) if root else os.path.dirname(script_dir)
+
+    added_paths = []
+    for search_dir in (project_root, script_dir):
+        if search_dir not in sys.path:
+            sys.path.insert(0, search_dir)
+            added_paths.append(search_dir)
 
     # 同一个解释器里反复运行，上一轮的 `import util` 还留在 sys.modules，
     # 改了 util.py 也不生效 —— 每次运行前把工程目录里的模块清掉。
-    project_root = os.path.dirname(script_dir) + os.sep
+    purge_prefix = project_root + os.sep
     for module_name in list(sys.modules):
         module_file = getattr(sys.modules.get(module_name), "__file__", None)
         if not module_file:
@@ -129,7 +134,7 @@ def run(path, out_cb, err_cb, read_line, argv):
             module_abs = os.path.abspath(module_file)
         except (OSError, ValueError):
             continue
-        if module_abs.startswith(project_root):
+        if module_abs.startswith(purge_prefix):
             del sys.modules[module_name]
 
     sys.settrace(_tracer)
@@ -162,7 +167,8 @@ def run(path, out_cb, err_cb, read_line, argv):
         sys.settrace(old_trace)
         sys.stdout, sys.stderr, sys.stdin = old_stdout, old_stderr, old_stdin
         sys.argv = old_argv
-        if added_path and script_dir in sys.path:
-            sys.path.remove(script_dir)
+        for added in added_paths:
+            if added in sys.path:
+                sys.path.remove(added)
 
     return exit_code

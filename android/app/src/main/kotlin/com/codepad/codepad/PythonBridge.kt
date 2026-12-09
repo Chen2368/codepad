@@ -47,6 +47,8 @@ class PythonBridge(
             "run" -> {
                 val path = call.argument<String>("path")
                 val argv = call.argument<List<String>>("args") ?: emptyList()
+                // 工程根目录：main.py 在子目录里时，`import pkg.util` 需要它
+                val root = call.argument<String>("root")
                 if (path == null) {
                     result.error("no_path", "缺少脚本路径", null)
                     return
@@ -55,7 +57,7 @@ class PythonBridge(
                     result.error("busy", "已有 Python 脚本在运行", null)
                     return
                 }
-                startRun(File(path), argv, result)
+                startRun(File(path), root, argv, result)
             }
 
             "stdin" -> {
@@ -85,7 +87,12 @@ class PythonBridge(
         }
     }
 
-    private fun startRun(file: File, argv: List<String>, result: MethodChannel.Result) {
+    private fun startRun(
+        file: File,
+        root: String?,
+        argv: List<String>,
+        result: MethodChannel.Result,
+    ) {
         if (!file.isFile) {
             result.error("not_found", "脚本不存在：${file.absolutePath}", null)
             return
@@ -111,6 +118,7 @@ class PythonBridge(
                     err,
                     reader,
                     ArrayList(argv),
+                    root ?: "",
                 )
                 exitCode = code.toInt()
             } catch (error: Throwable) {

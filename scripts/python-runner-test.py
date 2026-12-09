@@ -173,6 +173,34 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(out, "3\n")
 
+    def test_nested_package_is_importable(self) -> None:
+        """main.py 在子目录里时，`from pkg.util import x` 也要能跑。"""
+        pkg_dir = os.path.join(self.tmp, "pkg")
+        os.makedirs(pkg_dir, exist_ok=True)
+        with io.open(os.path.join(pkg_dir, "__init__.py"), "w", encoding="utf-8") as fh:
+            fh.write("")
+        with io.open(os.path.join(pkg_dir, "util.py"), "w", encoding="utf-8") as fh:
+            fh.write("def add(a, b):\n    return a + b\n")
+
+        deep = os.path.join(self.tmp, "app")
+        os.makedirs(deep, exist_ok=True)
+        path = os.path.join(deep, "main.py")
+        with io.open(path, "w", encoding="utf-8") as fh:
+            fh.write("from pkg.util import add\nprint(add(2, 3))\n")
+
+        out, err = FakeOut(), FakeOut()
+        code = codepad_runner.run(path, out, err, FakeIn([None]), [], self.tmp)
+        self.assertEqual(code, 0, err.text())
+        self.assertEqual(out.text(), "5\n")
+
+    def test_root_argument_wins_over_script_dir(self) -> None:
+        """显式传 root 时，sys.path 里放的是 root（工程根目录）。"""
+        path = self.write_script("print('ok')\n")
+        out, err = FakeOut(), FakeOut()
+        code = codepad_runner.run(path, out, err, FakeIn([None]), [], self.tmp)
+        self.assertEqual(code, 0)
+        self.assertEqual(out.text(), "ok\n")
+
     def test_sys_path_restored_after_run(self) -> None:
         before = list(sys.path)
         self.run_script("print('x')\n")

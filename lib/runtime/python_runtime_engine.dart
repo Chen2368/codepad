@@ -60,26 +60,31 @@ class PythonRuntimeEngine implements RuntimeEngine {
     }
     await dir.create(recursive: true);
 
-    // 同工程的其它 .py 也写进同一个目录：`import util` / `from util import x`
-    // 才有东西可导（运行器会把该目录加进 sys.path）。同名文件后者覆盖前者，
-    // 主文件最后写，保证跑的是编辑器里的那一份。
-    final Map<String, SourceFile> byName = <String, SourceFile>{};
+    // 同工程的其它 .py 也写进同一个目录树：`import util` / `from pkg.util import x`
+    // 才有东西可导（运行器会把工程根目录加进 sys.path）。路径原样保留，
+    // 所以 `pkg/util.py` 就落在 `<dir>/pkg/util.py`，包结构不会被打平。
+    // 同名文件后者覆盖前者，主文件最后写，保证跑的是编辑器里的那一份。
+    final Map<String, SourceFile> byPath = <String, SourceFile>{};
     for (final SourceFile other in projectFiles) {
       if (other.path.toLowerCase().endsWith('.py')) {
-        byName[other.fileName] = other;
+        byPath[_relativePath(other.path)] = other;
       }
     }
-    byName[file.fileName] = file;
-    for (final SourceFile module in byName.values) {
-      await File(p.join(dir.path, module.fileName)).writeAsString(module.content);
+    final String mainRelative = _relativePath(file.path);
+    byPath[mainRelative] = file;
+    for (final MapEntry<String, SourceFile> entry in byPath.entries) {
+      final File target = File(p.join(dir.path, entry.key));
+      await target.parent.create(recursive: true);
+      await target.writeAsString(entry.value.content);
     }
-    final File script = File(p.join(dir.path, file.fileName));
+    final File script = File(p.join(dir.path, mainRelative));
 
     try {
       final Map<Object?, Object?>? raw =
           await _channel.invokeMapMethod<Object?, Object?>('run', <String, Object?>{
         'path': script.path,
         'args': const <String>[],
+        'root': dir.path,
       });
       watch.stop();
 
@@ -180,4 +185,17 @@ class PythonRuntimeEngine implements RuntimeEngine {
 
   static String _slug(String name) =>
       name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+
+  /// 工程内相对路径：逐段净化，丢掉 `.` / `..` / 空段，
+  /// 保证写文件不会跑到临时目录外面去。
+  static String _relativePath(String path) {
+    final List<String> parts = <String>[];
+    for (final String segment in p.split(path)) {
+      if (segment.isEmpty || segment == '.' || segment == '..') {
+        continue;
+      }
+      parts.add(_slug(segment));
+    }
+    return parts.isEmpty ? 'main.py' : p.joinAll(parts);
+  }
 }

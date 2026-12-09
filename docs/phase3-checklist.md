@@ -1570,3 +1570,24 @@ Flutter 测试 244 → **246**，`flutter analyze` 无问题。
 另外每个用例前 `sys.modules.pop("util")`，否则前一个用例的模块会串到后一个。
 
 验证：Python 运行器用例 16 个全过；Flutter 测试 246 → **247**，`flutter analyze` 无问题。
+
+## 三十一、1.11.0：子目录里的包也能 import
+
+前面两步把「同一层目录的 `import util`」修好了，但只要文件放在子目录里就还是不行 ——
+因为写文件时用的是 `file.fileName`（只有文件名），`pkg/util.py` 会被压成 `util.py`。
+
+改法两步：
+
+1. **Dart 侧**：按工程内相对路径落盘（`<dir>/pkg/util.py`），逐段净化并丢掉 `.` / `..`，
+   保证不会写到临时目录外面；同时把 `root`（临时目录根）一起传给原生侧。
+2. **Python 侧**：`run(..., root="")` 拿到根目录，把 **根目录和脚本目录**都挂进
+   `sys.path`（根目录在前，`import pkg.util` 靠它；脚本目录兼顾同目录脚本互相 import），
+   运行结束再逐个摘掉；模块缓存的清理范围也改成整个工程根目录。
+
+验过的写法：`import pkg.util`、`from pkg.util import add`、带 `pkg/__init__.py` 的常规包、
+不带 `__init__.py` 的命名空间包（Python 3 自带）。仍然不支持的是「包里的模块 import 兄弟目录」——
+那需要把每个子目录都加进 `sys.path`，会和真实 Python 的行为不一致，故意不做。
+
+新增用例：Dart 侧「子目录结构保留 + root 传对」「`..` 不越界」；
+Python 侧 `test_nested_package_is_importable`、`test_root_argument_wins_over_script_dir`。
+Flutter 测试 247 → **249**，运行器用例 16 → **18**。
