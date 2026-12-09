@@ -61,6 +61,9 @@ class TemplateCatalog {
           const SourceFile(path: 'hello.py', content: pythonHelloWorld),
           const SourceFile(path: 'input.py', content: pythonInputDemo),
           const SourceFile(path: 'stats.py', content: pythonStatsDemo),
+          const SourceFile(path: 'class.py', content: pythonClassDemo),
+          const SourceFile(path: 'errors.py', content: pythonErrorDemo),
+          const SourceFile(path: 'funcs.py', content: pythonFuncDemo),
         ],
         createdAt: now.subtract(const Duration(days: 1)),
         updatedAt: now.subtract(const Duration(hours: 2)),
@@ -217,6 +220,105 @@ for word, times in sorted(counts.items()):
 # 列表推导 + 内置函数
 lengths = [len(w) for w in words]
 print(f"\n最长单词长度 = {max(lengths)}，平均长度 = {sum(lengths) / len(lengths):.2f}")
+''';
+
+  /// 类与对象示例：银行账户，顺手演示 raise 和 __str__。
+  static const String pythonClassDemo = r'''# 类与对象：一个简单的银行账户
+class Account:
+    def __init__(self, owner, balance=0.0):
+        self.owner = owner
+        self.balance = balance
+
+    def deposit(self, amount):
+        if amount <= 0:
+            raise ValueError("存款金额必须大于 0")
+        self.balance += amount
+        return self.balance
+
+    def withdraw(self, amount):
+        if amount > self.balance:
+            raise ValueError("余额不足")
+        self.balance -= amount
+        return self.balance
+
+    def __str__(self):
+        return f"{self.owner} 的账户余额：{self.balance:.2f}"
+
+
+acc = Account("小明", 100.0)
+print(acc)
+acc.deposit(50)
+acc.withdraw(30)
+print(acc)
+
+try:
+    acc.withdraw(10000)
+except ValueError as e:
+    print("取款失败：", e)
+''';
+
+  /// 异常处理示例：try / except / else / finally 与自己 raise。
+  static const String pythonErrorDemo = r'''# 异常处理：try / except / else / finally
+def safe_div(a, b):
+    try:
+        result = a / b
+    except ZeroDivisionError:
+        print(f"{a} / {b}：除数不能为 0")
+        return None
+    else:
+        print(f"{a} / {b} = {result}")
+        return result
+    finally:
+        print("-- 这一句总会执行")
+
+
+safe_div(10, 2)
+safe_div(1, 0)
+
+
+def check_age(age):
+    if age < 0:
+        raise ValueError(f"年龄不能是负数：{age}")
+    return "成年" if age >= 18 else "未成年"
+
+
+for age in (20, 12, -3):
+    try:
+        print(age, "->", check_age(age))
+    except ValueError as e:
+        print("参数有问题：", e)
+''';
+
+  /// 函数进阶示例：默认参数、关键字参数、*args、**kwargs、生成器、递归。
+  static const String pythonFuncDemo = r'''# 函数进阶：默认参数 / 关键字参数 / *args / **kwargs
+def greet(name, greeting="你好", *tags, **extra):
+    line = f"{greeting}，{name}！"
+    if tags:
+        line += " 标签：" + "、".join(tags)
+    if extra:
+        line += " 其他：" + "，".join(f"{k}={v}" for k, v in extra.items())
+    return line
+
+
+print(greet("小明"))
+print(greet("小红", "早上好", "同学", "组长", 班级="三班"))
+
+
+# 生成器：一次只算一个，省内存
+def squares(n):
+    for i in range(n):
+        yield i * i
+
+
+print("平方：", list(squares(6)))
+print("平方和：", sum(squares(6)))
+
+
+def factorial(n):
+    return 1 if n <= 1 else n * factorial(n - 1)
+
+
+print("10! =", factorial(10))
 ''';
 
   /// 高数用得上的示例工程（可以在首页一键加入，不必手打代码）。

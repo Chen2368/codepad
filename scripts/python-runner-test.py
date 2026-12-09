@@ -203,7 +203,7 @@ class TemplateTest(unittest.TestCase):
 
     def test_all_python_templates_run(self) -> None:
         blocks = self.templates()
-        self.assertGreaterEqual(len(blocks), 4, f"只找到 {sorted(blocks)}")
+        self.assertGreaterEqual(len(blocks), 7, f"只找到 {sorted(blocks)}")
         tmp = tempfile.mkdtemp(prefix="codepad-tpl-")
         for name, body in blocks.items():
             with self.subTest(template=name):

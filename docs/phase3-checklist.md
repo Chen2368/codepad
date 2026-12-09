@@ -1429,3 +1429,25 @@ C 仍走 `SourceLint`（全角标点）。
 验证：新增 `test/python_lint_test.dart` 8 个用例（标准库不报警 / 第三方报警且行号正确 /
 from 导入也检查 / 注释不算 / 三引号字符串不算 / limit 上限 / 一行多个只报一条 /
 白名单抽查 20 个常见模块）。Flutter 测试 219 → **227**，`flutter analyze` 无问题。
+
+### 1.6.0：示例工程把 Python 的核心语法走一遍
+
+原来 Python 入门只有 4 个文件（hello / fib / input / stats），函数、类、异常这三块
+——也就是课程里最常考的三块——一个示例都没有。补齐三个：
+
+- `class.py`：`Account` 类，`__init__` 默认参数、`deposit` 里 `raise ValueError`、
+  `__str__` 用 f-string 格式化余额，最后 `try/except` 演示取款失败的提示；
+- `errors.py`：`safe_div` 演示 `try / except / else / finally` 四段都会走到，
+  `check_age` 演示自己 `raise`、循环里逐条 `except ValueError as e`；
+- `funcs.py`：`greet(name, greeting="你好", *tags, **extra)` 一签演示参数四件套，
+  `squares(n)` 用 `yield` 做生成器，`factorial` 递归，配 `sum` / `list` 内置函数。
+
+约束（写模板时就守住，免得用户点开就是报错）：全部只用标准库、不等输入、
+不写 stderr。`scripts\python-runner-test.py` 的 `TemplateTest` 本来就是
+「从 Dart 源码里抠出所有 `python*` 常量丢给真 Python 跑」，所以三个新示例
+自动进入回归；断言数从 `>= 4` 提到 `>= 7`，以后误删示例会立刻失败。
+Dart 侧再加一个测试：`class.py` / `errors.py` / `funcs.py` 都在、除 `input.py`
+外没有任何文件调用 `input(`。
+
+验证：`python-runner-test.py` 13 个用例全过（7 个模板逐个跑），
+Flutter 测试 227 → **228**，`flutter analyze` 无问题。

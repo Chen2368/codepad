@@ -64,6 +64,26 @@ void main() {
       expect(project.files.map((SourceFile f) => f.path), contains('stats.py'));
     });
 
+    test('Python 示例覆盖类、异常、函数进阶，且都不依赖输入', () {
+      final Project project = pythonProject();
+      final List<String> paths =
+          project.files.map((SourceFile f) => f.path).toList();
+
+      expect(paths, containsAll(<String>[
+        'class.py',
+        'errors.py',
+        'funcs.py',
+      ]));
+
+      for (final SourceFile file in project.files) {
+        if (file.path == 'input.py') {
+          continue; // 唯一一个设计上就要读输入的示例
+        }
+        expect(file.content, isNot(contains('input(')),
+            reason: '${file.path} 不该等用户输入，否则示例跑不完');
+      }
+    });
+
     test('Python 示例都不含 C 的痕迹（#include / printf）', () {
       for (final SourceFile file in pythonProject().files) {
         expect(file.path.endsWith('.py'), isTrue);
