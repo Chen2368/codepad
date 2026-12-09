@@ -85,3 +85,41 @@ gh release create v1.0.0 \
   构建 → `gh release create vX.Y.Z ...`
 - 工具链变更（例如 Termux 更新了 tcc）：把 `NativeCompiler.kt` 里的
   `TOOLCHAIN_VERSION` 加一，确保老用户会重新解压（否则手机上还用旧头文件）。
+
+### 发布资产的 sha256 以 Release 上的文件为准
+
+CI（`.github/workflows/release.yml`）在 tag 推上去后重新构建一遍 APK 再上传，
+所以**发布的 APK 与本地 `dist\` 里的那份不是同一个文件**（引擎版本、签名、zip 时间戳
+都会让字节不同）。README 里写的 `sha256` 必须是**上传后资产的摘要**，不能直接抄本地
+`Get-FileHash` 的结果，否则用户校验时会发现对不上。
+
+取法（发布成功后）：
+
+```powershell
+(Invoke-RestMethod 'https://api.github.com/repos/Chen2368/codepad/releases?per_page=1' `
+    -Headers @{'User-Agent'='codepad'}).assets |
+  Select-Object name, size, digest
+```
+
+`digest` 形如 `sha256:872baa4d...`，去掉前缀即是 README 里要写的值。
+
+### 两个工作流都固定 Flutter 版本
+
+`subosito/flutter-action` 里写死 `flutter-version: '3.47.9'`（本地开发用的就是这个）。
+不写死的话 CI 永远跟最新的 stable 走：`libflutter.so` / `libapp.so` 会换成另一套引擎，
+打出来的包和你在平板上验证过的不是同一个东西（体积差 200 KB 上下、行为也可能有差异）。
+
+### 发布前先核对内置工具链没变
+
+对同一版本的本地包与发布包做逐条目比对，确认 `assets/toolchain/**` 完全一致
+（大小一致即字节一致 —— 它们来自仓库里固定的两个 `.deb`）：
+
+```powershell
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$z = [System.IO.Compression.ZipFile]::OpenRead('E:\renwu\codepad\dist\CodePad-1.7.0-release-arm64.apk')
+$z.Entries | Where-Object FullName -like 'assets/toolchain/*' | Measure-Object Length -Sum
+$z.Dispose()
+```
+
+两边总字节一致，说明「内置的 tcc 与 bionic 头文件」是同一套，剩下的差异只可能来自
+Flutter 引擎（已固定版本）与签名。

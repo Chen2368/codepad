@@ -34,6 +34,9 @@ jobs:
       - name: 安装 Flutter
         uses: subosito/flutter-action@v2
         with:
+          # 固定版本：本地开发用的就是 3.47.9，CI 若跟着 stable 漂移，
+          # 打出来的 APK 引擎与本地验证过的不是同一套（体积、行为都可能不同）。
+          flutter-version: '3.47.9'
           channel: stable
           cache: true
 
