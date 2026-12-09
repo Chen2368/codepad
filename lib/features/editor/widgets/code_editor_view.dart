@@ -6,6 +6,8 @@ import '../../../core/text/autopair.dart';
 import '../../../core/text/code_indent_formatter.dart';
 import '../../../core/text/completion.dart';
 import '../../../core/text/indent_selection.dart';
+import '../../../core/text/local_symbols.dart';
+import '../../../data/models/program_language.dart';
 import '../highlight/highlighting_controller.dart';
 import '../../../core/theme/app_theme.dart';
 import 'completion_strip.dart';
@@ -124,9 +126,16 @@ class _CodeEditorViewState extends State<CodeEditorView> {
     if (!widget.controller.selection.isCollapsed) {
       return const <CompletionItem>[];
     }
+    final ProgramLanguage? language =
+        widget.controller is HighlightingTextEditingController
+        ? (widget.controller as HighlightingTextEditingController).language
+        : null;
+    final String text = widget.controller.text;
     return suggestCompletions(
-      widget.controller.text,
+      text,
       widget.controller.selection.baseOffset,
+      catalog: catalogFor(language?.name),
+      locals: localCompletions(text, language),
     );
   }
 

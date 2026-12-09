@@ -2,8 +2,8 @@
 
 面向平板（华为 HarmonyOS 4.x / Android）的**轻量级移动编程工具**：在平板上直接写、编译、运行 **C** 程序（C++ / Python 排后续阶段），替代装不上的 VS Code。
 
-当前状态：**Phase 3 完成并在真机验证通过（**1.16.0**，C 完整支持 + 闪退取证 + C + Python 双语言，报错可跳行、函数大纲可跳转、Tab 整块缩进、Ctrl+/ 一键注释、复制/删除/上下移行、括号引号自动配全：标准库 43/44 头、自检 7 项、链接失败自动补救、崩溃/内存/生命周期可追溯）** —— C 语言真编译真运行，编译错误可点击跳行、带中文提示，支持多 `.c` 文件与标准输入，内置一键编译器自检。
-`flutter analyze` 无问题、`flutter test` 316 个测试全绿、release APK 20.2 MB（仅 arm64）；C 标准库覆盖见 `scripts\c-coverage-test.ps1`（头文件 43/44、功能组 17/18、真实缺口 0），Python runner 另见 `scripts\python-runner-test.py`（18 个用例）。
+当前状态：**Phase 3 完成并在真机验证通过（**1.17.0**，C 完整支持 + 闪退取证 + C + Python 双语言，报错可跳行、函数大纲可跳转、Tab 整块缩进、Ctrl+/ 一键注释、复制/删除/上下移行、括号引号自动配全：标准库 43/44 头、自检 7 项、链接失败自动补救、崩溃/内存/生命周期可追溯）** —— C 语言真编译真运行，编译错误可点击跳行、带中文提示，支持多 `.c` 文件与标准输入，内置一键编译器自检。
+`flutter analyze` 无问题、`flutter test` 324 个测试全绿、release APK 20.2 MB（仅 arm64）；C 标准库覆盖见 `scripts\c-coverage-test.ps1`（头文件 43/44、功能组 17/18、真实缺口 0），Python runner 另见 `scripts\python-runner-test.py`（18 个用例）。
 
 
 ```bash
@@ -48,6 +48,7 @@ un-begin/run-end，下次启动即可判断「上次是否死在运行 C 期间�
 > - **1.2.0（示例可验证 + 停止更干净）**：Python 入门工程新增 `input.py`（敲数字回车，演示 `input()` 与空行结束）与 `stats.py`（字典计数 / 列表推导 / f-string 对齐）；`_Reader` 读到 EOF 时先判断停止标志，用户点「停止」改为抛 `KeyboardInterrupt`，控制台只留一行 [已停止] 而不是一大段 `EOFError` traceback。`scripts\python-runner-test.py` 新增 `TemplateTest`，直接从 `template_catalog.dart` 抠出所有 Python 示例丢给真 Python 跑，断言退出码 0 / 有输出 / 无 stderr。新增 2 个 Dart 测试（共 201）。
 > - **1.3.0（Python 更懂你）**：报错提示从「按异常类型」细化到「按具体消息」—— `SyntaxError` 分清少冒号 / 括号没闭合 / 中文标点 / 字符串引号没闭合，`TypeError` 指出 `str(n)` 的写法，`NameError` / `KeyError` / `ModuleNotFoundError` 把具体名字、键、模块名带进提示（`_refineHint`，10 个新测试）；Python 里回车自动缩进改为认冒号（`if x:` / `for i in y:` / `def f():` 下一行自动缩进一级，`else:` / `elif` / `return` 等自动回退），`CodeIndentFormatter` 新增可配置 `blockSuffixes`，C 仍是 `{`（新增 3 个测试，共 214）。
 > - **1.4.0（整条调用栈都能跳）**：Python 的 traceback 现在不是只报最里面一行 —— `PythonDiagnosticParser.parseLineAll()` 会一次给出整条调用栈，问题面板里外层是「说明」、最里面是「错误」，**点哪一层就跳到哪一层**（`main() → main.py:12`）。标准库 / 运行时的帧自动过滤（`chaquopy`、`site-packages`、`python3.10/`），不会让你跳进看不懂的库文件。新增 5 个测试（共 219）。
+> - **1.17.0（本文件里的名字也能补全）**：补全条以前只给关键字和标准库，写第二遍 `average(...)` 时还得凭记忆敲全。现在**当前文件里出现过的名字**（Python 的 `def` / `class` / 循环变量 / 赋值变量，C 的函数 / `struct` / `typedef` / `#define` / 全局变量）都抽出来排在最前面，同名的只留一次；注释和三引号字符串里的假函数不会混进来。顺手修掉一个老问题：Python 文件的补全条以前拿的是 C 的词表，现在按文件语言挑表。新增 8 个测试（共 324）。
 > - **1.16.0（自动配全括号与引号）**：打 `(` `[` `{` `"` `'` 自动补上另一半，光标停在中间；光标后面正好是 `)` 时再打 `)` 只是跳过去，不会多出一个。粘贴、输入法组合、多字符输入都不拦；`it's` 这种词中的引号不会配成 `it''s`，`f()` 后面再打 `(` 也不会变 `f(())`。做在 `TextField.inputFormatters` 里（`AutoPairFormatter`），所以配全后的文本照常同步到工程。新增 10 个测试（共 316）。
 > - **1.15.0（行内复制 / 删除 / 上下移）**：光标不动、选中几行就能整块操作 —— **Ctrl+D** 复制（光标跟到副本）、**Ctrl+Shift+K** 删除、**Alt+↑ / Alt+↓** 整块上移 / 下移（到文件头 / 尾就不动，选区跟着走）。三条都是纯 Dart 的 `TextEditingValue` 变换，写回仍走 `updateContent`，撤销栈和自动保存都跟着走；工具栏新加「行操作」菜单，平板上不接键盘也点得到。新增 17 个测试（共 306）。
 > - **1.14.0（一键注释）**：选中几行按 **Ctrl+/**（或点工具栏的注释按钮）整块加注释、再按一次全部取消 —— Python 用 `#`、C / C++ 用 `//`；前缀插在缩进之后，缩进不掉、空白行不会多出尾随注释。工具栏按钮对只有手指的平板场景同样可用。顺带把 `EditorController.toggleCommentLines()` 接进 `updateContent`，撤销和自动保存都跟着走。新增 13 个测试（共 289）。
@@ -88,19 +89,19 @@ un-begin/run-end，下次启动即可判断「上次是否死在运行 C 期间�
 
 [**⬇ 下载 CodePad（arm64）**](https://github.com/Chen2368/codepad/releases/latest)
 
-- `CodePad-1.16.0-release-arm64.apk` — 20.2 MB（21 222 587 字节），平板上直接安装（**仅 arm64**）
+- `CodePad-1.17.0-release-arm64.apk` — 20.2 MB（21 227 483 字节），平板上直接安装（**仅 arm64**）
 - 调试版需自行构建：`flutter build apk --debug --target-platform android-arm64`
 
 校验（release 包，即 GitHub Release 上那个文件）：
 
 ```
-sha256 d652ba71b27cd2d4fe5e089dea3db6f01d1f04df09f1bb3cb3747674c1c86524
+sha256 80c6511a030baa32decc5f1ee802531489e87de953f876da2985ba2ee4463abf
 ```
 
 包信息（`aapt2 dump badging` / `dump xmltree` 实测）：
 
 ```
-package: name='com.codepad.codepad' versionCode='46' versionName='1.16.0'
+package: name='com.codepad.codepad' versionCode='47' versionName='1.17.0'
 application-label:'CodePad'
 minSdkVersion:'24'   targetSdkVersion:'36'   compileSdkVersion='36'
 extractNativeLibs='true'

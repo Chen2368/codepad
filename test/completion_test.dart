@@ -47,6 +47,29 @@ void main() {
     test('候选数量受上限约束', () {
       expect(suggestCompletions('s', 1, limit: 3).length, lessThanOrEqualTo(3));
     });
+
+    test('本文件的名字排在关键字前面，同名的只留一次', () {
+      final List<CompletionItem> items = suggestCompletions(
+        'sum_',
+        4,
+        locals: const <CompletionItem>[
+          CompletionItem(label: 'sum_all', insert: 'sum_all()', detail: '本文件函数'),
+        ],
+      );
+      expect(items.first.label, 'sum_all');
+      final List<CompletionItem> deduped = suggestCompletions(
+        'pr',
+        2,
+        locals: const <CompletionItem>[
+          CompletionItem(label: 'printf', insert: 'printf()', detail: '本文件函数'),
+        ],
+      );
+      expect(
+        deduped.where((CompletionItem i) => i.label == 'printf').length,
+        1,
+      );
+      expect(deduped.first.detail, '本文件函数');
+    });
   });
 
   group('补全：插入', () {

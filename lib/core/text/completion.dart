@@ -116,13 +116,28 @@ int wordPrefixStart(String text, int caret) {
 }
 
 /// 根据 [text] 与 [caret] 给出补全候选（最多 [limit] 条）。
+///
+/// [locals] 是「当前文件里出现过的名字」，排在关键字/标准库前面；
+/// 同名的只留第一个（本文件优先）。
 List<CompletionItem> suggestCompletions(
   String text,
   int caret, {
   int limit = 6,
   List<CompletionItem>? catalog,
+  List<CompletionItem> locals = const <CompletionItem>[],
 }) {
-  final List<CompletionItem> source = catalog ?? cCompletions;
+  final List<CompletionItem> source = <CompletionItem>[];
+  final Set<String> seen = <String>{};
+  for (final CompletionItem item in locals) {
+    if (seen.add(item.label)) {
+      source.add(item);
+    }
+  }
+  for (final CompletionItem item in catalog ?? cCompletions) {
+    if (seen.add(item.label)) {
+      source.add(item);
+    }
+  }
   final int start = wordPrefixStart(text, caret);
   if (start < 0) {
     return const <CompletionItem>[];

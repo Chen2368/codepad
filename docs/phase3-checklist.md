@@ -1739,3 +1739,25 @@ Flutter 全量 249 → **258**，`flutter analyze` 无问题。
 
 验证：`test/autopair_test.dart` 10 个用例（补全、跳过去、词中引号、紧贴右括号、
 输入法组合、粘贴、选区），Flutter 全量 306 → **316**，`flutter analyze` 无问题。
+
+---
+
+## 第三十七节：1.17.0，本文件的名字也能补全
+
+问题：补全条只给关键字和标准库。写第二遍 `average(...)` 时明明上面已经定义过，
+还是要凭记忆敲全 —— 平板上没有 IDE 的符号索引，这件事尤其亏。
+
+做法：
+- 新增 `lib/core/text/local_symbols.dart` 的 `localCompletions(String text, ProgramLanguage? language)`：
+  - Python 抽 `def` / `async def` / `class` / `for … in` 循环变量 / 赋值语句左边的变量；
+  - C / C++ 抽函数名、`struct` / `typedef` 类型名、`#define` 宏名、全局变量；
+  - 逐行扫描，跳过 `#` 与 `//` 注释、`/* */` 块注释、三引号字符串里的假函数；
+  - 同名的只留第一个（本文件优先），短名字排在函数名之后，最多 40 条。
+- `suggestCompletions` 增加 `locals` 参数：本文件的名字先入，再入关键字/标准库，按 label 去重。
+- `CodeEditorView._suggestions()` 现在取 `HighlightingTextEditingController.language`，
+  并用 `catalogFor(language?.name)` 挑词表 —— 顺手修掉「Python 文件拿 C 词表补全」的老问题。
+
+已知取舍：只认当前文件，不跨文件索引；不做语义分析，正则命中即收录。
+
+验证：`test/local_symbols_test.dart` 7 个用例 + `test/completion_test.dart` 新增 1 个（locals 优先、同名去重），
+Flutter 全量 316 → **324**，`flutter analyze` 无问题。
