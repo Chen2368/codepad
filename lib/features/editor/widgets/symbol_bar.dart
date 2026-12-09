@@ -1,25 +1,31 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/text/indent_selection.dart';
 import '../../../core/theme/app_theme.dart';
 
 /// 代码符号快捷条：平板上软键盘打不出 `{ } ( ) ; " < >` 这些符号，
 /// 这里给一排按钮，点一下就插入到光标处。
 ///
-/// 三个细节：
+/// 四个细节：
 /// 1. **成对补全**：点 `(` 直接得到 `()`，光标落在中间；
 /// 2. **选中包裹**：先选中一段再点 `{`，会变成 `{选中内容}`；
-/// 3. **Tab**：插入一个缩进单位（4 空格）。
+/// 3. **Tab**：插入一个缩进单位；选中多行时整块缩进（和键盘上的 Tab 一致）；
+/// 4. **反缩进**：退回一级，选中多行时整块退回。
 class CodeSymbolBar extends StatelessWidget {
   const CodeSymbolBar({
     super.key,
     required this.controller,
     this.fontSize = 12.5,
-    this.indent = '    ',
+    this.indent = kIndentUnit,
+    this.onChanged,
   });
 
   final TextEditingController controller;
   final double fontSize;
   final String indent;
+
+  /// 程序改动文本不会触发 TextField 的 onChanged，这里显式通知宿主（用于保存）。
+  final ValueChanged<String>? onChanged;
 
   /// 需要成对补全的符号。
   static const Map<String, String> pairs = <String, String>{
@@ -88,9 +94,16 @@ class CodeSymbolBar extends StatelessWidget {
               context,
               palette,
               label: 'Tab',
-              tooltip: '插入缩进（4 空格）',
+              tooltip: '缩进（选中多行则整块缩进）',
               emphasised: true,
-              onTap: () => insert(indent),
+              onTap: indentLines,
+            ),
+            _button(
+              context,
+              palette,
+              label: '⇤',
+              tooltip: '反缩进（选中多行则整块退回）',
+              onTap: outdentLines,
             ),
             _separator(palette),
             for (int i = 0; i < symbols.length; i++) ...<Widget>[
@@ -178,23 +191,41 @@ class CodeSymbolBar extends StatelessWidget {
           closer == null ? token : '$token$selected$closer';
       final String updated =
           text.replaceRange(selection.start, selection.end, replacement);
-      controller.value = TextEditingValue(
+      _write(TextEditingValue(
         text: updated,
         selection: TextSelection.collapsed(
           offset: selection.start + replacement.length,
         ),
-      );
+      ));
       return;
     }
 
     final String insertion = closer == null ? token : '$token$closer';
     final int caret = selection.start;
     final String updated = text.replaceRange(caret, caret, insertion);
-    controller.value = TextEditingValue(
+    _write(TextEditingValue(
       text: updated,
       selection: TextSelection.collapsed(
         offset: caret + (closer == null ? insertion.length : 1),
       ),
-    );
+    ));
+  }
+
+  /// 「Tab」按钮：没选区插一级缩进，选了多行就整块缩进。
+  void indentLines() {
+    _write(indentSelection(controller.value, unit: indent));
+  }
+
+  /// 「⇤」按钮：整块反缩进（没选区时退回本行行首的一级缩进）。
+  void outdentLines() {
+    _write(outdentSelection(controller.value, unit: indent));
+  }
+
+  void _write(TextEditingValue next) {
+    final String before = controller.value.text;
+    controller.value = next;
+    if (next.text != before) {
+      onChanged?.call(next.text);
+    }
   }
 }

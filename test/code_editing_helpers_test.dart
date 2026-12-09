@@ -156,6 +156,42 @@ void main() {
       expect(find.text(';'), findsOneWidget);
       expect(find.text('{'), findsOneWidget);
       expect(find.text('Tab'), findsOneWidget);
+      expect(find.text('⇤'), findsOneWidget);
+    });
+
+    test('Tab 按钮：选中多行时整块缩进', () {
+      final TextEditingController controller =
+          TextEditingController(text: 'a\nb');
+      addTearDown(controller.dispose);
+      controller.selection = const TextSelection(baseOffset: 0, extentOffset: 3);
+
+      _barFor(controller).indentLines();
+
+      expect(controller.text, '    a\n    b');
+    });
+
+    test('⇤ 按钮：整块反缩进', () {
+      final TextEditingController controller =
+          TextEditingController(text: '    a\n    b');
+      addTearDown(controller.dispose);
+      controller.selection = const TextSelection(baseOffset: 0, extentOffset: 11);
+
+      _barFor(controller).outdentLines();
+
+      expect(controller.text, 'a\nb');
+    });
+
+    test('快捷条插符号后会通知 onChanged（否则内容保存不下来）', () {
+      final TextEditingController controller =
+          TextEditingController(text: 'int a');
+      addTearDown(controller.dispose);
+      controller.selection = const TextSelection.collapsed(offset: 5);
+      final List<String> changes = <String>[];
+
+      CodeSymbolBar(controller: controller, onChanged: changes.add).insert(';');
+
+      expect(controller.text, 'int a;');
+      expect(changes.single, 'int a;');
     });
   });
 }

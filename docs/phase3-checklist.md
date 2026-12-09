@@ -1618,3 +1618,46 @@ Flutter 测试 247 → **249**，运行器用例 16 → **18**。
 Tab 缩进，C 行号 / 控制语句排除 / 注释排除 / C++ 复用，空文件与未知语言），
 Flutter 全量 249 → **258**，`flutter analyze` 无问题。
 
+
+## 第三十三节：1.13.0，Tab 整块缩进（顺带修好「程序改文本不保存」）
+
+平板上敲代码最常见的动作就是缩进：粘贴一段代码要整理、把一段 `if` 挪进函数体、
+循环体临时注释掉又想留层级。软键盘上没有 Tab，接了键盘的又会被 Tab 抢去切焦点。
+这一节把「整块缩进」做完整，并补上一条一直被忽略的保存链路。
+
+做法：
+
+- 纯函数放在 `lib/core/text/indent_selection.dart`，不依赖界面，方便单测：
+  - `indentSelection(TextEditingValue, {unit})`：没有选区 → 光标处插一级缩进；
+    有选区 → 选区覆盖的每一行行首都加一级，选完仍是那几行（含新缩进）。
+  - `outdentSelection(...)`：反向操作；行首空格不足一级就只删现有的，
+    行首是 Tab 就删掉那个 Tab。
+  - `lineStartAt` / `lineEndAt` 两个小工具，`_lineStartsIn` 收集范围内行首，
+    **空行不收**——给空行塞空格在 Python 里会变成「空白行有缩进」的告警。
+- `lib/features/editor/widgets/code_editor_view.dart` 用 `Shortcuts` + `Actions`
+  把 `Tab` / `Shift+Tab` 接管成 `_IndentIntent` / `_OutdentIntent`，
+  默认的「Tab 切焦点」就不会再抢走按键；编辑区外层包一层
+  `Shortcuts` 不影响原来的 `TextField` 行为。
+- `lib/features/editor/widgets/symbol_bar.dart`：`Tab` 按钮从「插四空格」改成
+  走 `indentSelection`（选中多行就整块缩进），并新加 `⇤` 按钮走 `outdentSelection`。
+  这样不接键盘、只用手指也能成块整理代码。
+
+顺手修的老问题（重要）：`TextField` 的 `onChanged` 只在**用户按键**时触发，
+而我们有三处是**程序改 `controller.value`**——符号快捷条、补全条、这次的 Tab/Shift+Tab。
+以前这三处改完文本后，`EditorController.updateContent` 收不到通知，工程里的内容还是旧的，
+于是切文件、重启 App 就丢了刚插入的符号。现在：
+
+- `CodeSymbolBar` 新增 `onChanged` 回调，`insert` / `indentLines` / `outdentLines`
+  改完文本主动回调；
+- `CodeEditorView._applyCompletion` 与 `_applyIndent` 在写入控制器后调用
+  `widget.onChanged?.call(...)`；
+- `EditorPage` 本来就把 `onChanged` 接到 `_controller.updateContent`，所以自动保存也跟着走。
+
+已知取舍：选区正好停在下一行行首时，那一行也会被算进缩进范围（和多数编辑器一致）；
+反缩进只处理行首的连续空格或单个 Tab，不处理「用空格对齐到上一行括号」这类排版缩进。
+
+验证：`test/indent_selection_test.dart` 12 个纯函数用例、
+`test/indent_key_test.dart` 3 个按键用例（真按 Tab / Shift+Tab / 光标处 Tab，
+断言内容与 `onChanged` 都到位）、`test/code_editing_helpers_test.dart` 新增 3 个
+（快捷条整块缩进 / 反缩进 / 插符号后回调），Flutter 全量 258 → **276**，
+`flutter analyze` 无问题。

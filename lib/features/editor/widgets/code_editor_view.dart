@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/text/code_indent_formatter.dart';
 import '../../../core/text/completion.dart';
+import '../../../core/text/indent_selection.dart';
 import '../highlight/highlighting_controller.dart';
 import '../../../core/theme/app_theme.dart';
 import 'completion_strip.dart';
@@ -37,6 +38,16 @@ class CodeEditorView extends StatefulWidget {
 
   @override
   State<CodeEditorView> createState() => _CodeEditorViewState();
+}
+
+/// Tab 键：整块缩进。
+class _IndentIntent extends Intent {
+  const _IndentIntent();
+}
+
+/// Shift+Tab：整块反缩进。
+class _OutdentIntent extends Intent {
+  const _OutdentIntent();
 }
 
 class _CodeEditorViewState extends State<CodeEditorView> {
@@ -129,6 +140,18 @@ class _CodeEditorViewState extends State<CodeEditorView> {
       text: updated.text,
       selection: TextSelection.collapsed(offset: updated.caret),
     );
+    // 程序改动不会触发 TextField.onChanged，这里补一次，确保工程内容与自动保存跟上
+    widget.onChanged?.call(updated.text);
+  }
+
+  /// 把 Tab / Shift+Tab 算出来的新值写回控制器，并同步工程内容。
+  void _applyIndent(TextEditingValue next) {
+    if (next.text == widget.controller.value.text &&
+        next.selection == widget.controller.value.selection) {
+      return;
+    }
+    widget.controller.value = next;
+    widget.onChanged?.call(next.text);
   }
 
   @override
@@ -209,38 +232,63 @@ class _CodeEditorViewState extends State<CodeEditorView> {
           child: Container(
             color: palette.code,
             padding: const EdgeInsets.fromLTRB(10, 12, 12, 12),
-            child: TextField(
-              controller: widget.controller,
-              scrollController: _codeScroll,
-              onChanged: widget.onChanged,
-              expands: true,
-              maxLines: null,
-              minLines: null,
-              textAlignVertical: TextAlignVertical.top,
-              keyboardType: TextInputType.multiline,
-              textCapitalization: TextCapitalization.none,
-              autocorrect: false,
-              enableSuggestions: false,
-              style: monoStyle,
-              cursorColor: scheme.primary,
-              inputFormatters: <TextInputFormatter>[
-                CodeIndentFormatter(
-                  blockSuffixes: indentBlockSuffixesForLanguage(
-                    widget.controller is HighlightingTextEditingController
-                        ? (widget.controller as HighlightingTextEditingController)
-                            .language
-                        : null,
+            child: Shortcuts(
+              // Tab 默认会被系统拿去切焦点，这里把它接管成缩进：
+              // 选了多行就整块缩进 / 反缩进，没选区就插 4 空格。
+              shortcuts: const <ShortcutActivator, Intent>{
+                SingleActivator(LogicalKeyboardKey.tab): _IndentIntent(),
+                SingleActivator(LogicalKeyboardKey.tab, shift: true):
+                    _OutdentIntent(),
+              },
+              child: Actions(
+                actions: <Type, Action<Intent>>{
+                  _IndentIntent: CallbackAction<_IndentIntent>(
+                    onInvoke: (_) {
+                      _applyIndent(indentSelection(widget.controller.value));
+                      return null;
+                    },
+                  ),
+                  _OutdentIntent: CallbackAction<_OutdentIntent>(
+                    onInvoke: (_) {
+                      _applyIndent(outdentSelection(widget.controller.value));
+                      return null;
+                    },
+                  ),
+                },
+                child: TextField(
+                  controller: widget.controller,
+                  scrollController: _codeScroll,
+                  onChanged: widget.onChanged,
+                  expands: true,
+                  maxLines: null,
+                  minLines: null,
+                  textAlignVertical: TextAlignVertical.top,
+                  keyboardType: TextInputType.multiline,
+                  textCapitalization: TextCapitalization.none,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  style: monoStyle,
+                  cursorColor: scheme.primary,
+                  inputFormatters: <TextInputFormatter>[
+                    CodeIndentFormatter(
+                      blockSuffixes: indentBlockSuffixesForLanguage(
+                        widget.controller is HighlightingTextEditingController
+                            ? (widget.controller as HighlightingTextEditingController)
+                                .language
+                            : null,
+                      ),
+                    ),
+                  ],
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    contentPadding: EdgeInsets.zero,
+                    hintText: '在这里输入代码 ...',
                   ),
                 ),
-              ],
-              decoration: const InputDecoration(
-                isDense: true,
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                contentPadding: EdgeInsets.zero,
-                hintText: '在这里输入代码 ...',
               ),
             ),
           ),
@@ -258,6 +306,7 @@ class _CodeEditorViewState extends State<CodeEditorView> {
         CodeSymbolBar(
           controller: widget.controller,
           fontSize: widget.fontSize * 0.86,
+          onChanged: widget.onChanged,
         ),
       ],
     );
