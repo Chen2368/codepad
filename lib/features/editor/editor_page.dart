@@ -16,6 +16,7 @@ import '../../runtime/native_toolchain.dart';
 import '../../runtime/runtime_factory.dart';
 import '../settings/settings_page.dart';
 import 'editor_controller.dart';
+import 'outline.dart';
 import 'widgets/code_editor_view.dart';
 import 'widgets/editor_toolbar.dart';
 import 'widgets/file_name_dialog.dart';
@@ -23,6 +24,7 @@ import 'widgets/file_tab_bar.dart';
 import 'widgets/file_tree_panel.dart';
 import 'widgets/find_bar.dart';
 import 'widgets/output_console.dart';
+import 'widgets/outline_panel.dart';
 import 'widgets/problems_panel.dart';
 import 'widgets/run_sheet.dart';
 
@@ -64,6 +66,7 @@ class _EditorPageState extends State<EditorPage> {
 
   bool _showTree = true;
   bool _problemsOpen = false;
+  bool _outlineOpen = false;
 
   @override
   void initState() {
@@ -408,6 +411,13 @@ class _EditorPageState extends State<EditorPage> {
           problemCount: _controller.consoleMessages
               .where((ConsoleMessage m) => m.isJumpable)
               .length,
+          onToggleOutline: () => setState(() {
+            _outlineOpen = !_outlineOpen;
+            if (_outlineOpen) {
+              _problemsOpen = false;
+            }
+          }),
+          outlineVisible: _outlineOpen,
           onOpenFileTree: narrow
               ? () => _scaffoldKey.currentState?.openDrawer()
               : null,
@@ -463,6 +473,20 @@ class _EditorPageState extends State<EditorPage> {
               },
               onClose: () => setState(() {
                 _problemsOpen = false;
+              }),
+            ),
+          ),
+        if (_outlineOpen)
+          SizedBox(
+            height: 168,
+            child: OutlinePanel(
+              entries: extractOutline(
+                _controller.controllerFor(active).text,
+                active.language ?? _controller.project.language,
+              ),
+              onTapEntry: (OutlineEntry entry) => _controller.jumpToLine(entry.line),
+              onClose: () => setState(() {
+                _outlineOpen = false;
               }),
             ),
           ),

@@ -505,6 +505,17 @@ class EditorController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 跳到当前文件的某一行（大纲点击用），行号 1 起算。
+  void jumpToLine(int line) {
+    if (_tabs.isEmpty) {
+      return;
+    }
+    final TextEditingController controller = controllerFor(_tabs[_activeIndex]);
+    final int offset = offsetForLine(controller.text, line);
+    controller.selection = TextSelection.collapsed(offset: offset);
+    notifyListeners();
+  }
+
   /// 点工程搜索结果 → 切到对应文件并选中命中片段。
   void openProjectMatch(String path, int start, int length) {
     final int index = _matchFileIndex(path);

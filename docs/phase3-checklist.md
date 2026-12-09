@@ -1591,3 +1591,30 @@ Flutter 测试 244 → **246**，`flutter analyze` 无问题。
 新增用例：Dart 侧「子目录结构保留 + root 传对」「`..` 不越界」；
 Python 侧 `test_nested_package_is_importable`、`test_root_argument_wins_over_script_dir`。
 Flutter 测试 247 → **249**，运行器用例 16 → **18**。
+
+## 第三十二节：1.12.0，长文件不再靠滚——大纲面板
+
+写到几百行以后，找「那个函数在哪」是最常做的事。这一版给编辑器加了一个
+**大纲（Outline）**：点工具栏的列表图标，编辑器下方列出当前文件里所有的函数、
+类、结构体，点哪一行就跳到哪一行；再点一次收起。
+
+实现很朴素，纯 Dart、纯字符串扫描，不做语法分析：
+
+- `lib/features/editor/outline.dart` 的 `extractOutline(String source, ProgramLanguage? language)`：
+  - Python：逐行看缩进，`def` / `async def` / `class` 都认；缩进 ÷4 得层级（Tab 按 4 空格折算），
+    类里的方法缩进一层、图标和顶层函数区分开；`#` 注释跳过；三引号字符串整段跳过
+    （`"""` 与 `'''` 都处理，单行闭合的不误吞后面的代码）。
+  - C / C++：`^类型 名字(参数) {` 这类定义行认函数，`struct X` / `typedef ... X;` 认类型；
+    `if` / `for` / `while` / `switch` / `return` / `sizeof` 这些关键字直接排除；
+    `//` 行注释和 `/* ... */` 块注释（含跨行）里的内容跳过。
+- 点击跳转走 `EditorController.jumpToLine(int line)`，和诊断跳行同一套 `offsetForLine`。
+- 面板在 `lib/features/editor/widgets/outline_panel.dart`，空文件时给一句提示，
+  打字时随 `ListenableBuilder` 实时刷新，不用手动点刷新。
+
+已知取舍：多行参数表的函数（跨行的 `def f(a, b)` 写成多行）只按第一行算，名字照样能认出来；
+宏拼出来的名字、C 里函数指针表格之类的边角情况不追求覆盖——目标是导航，不是编译器。
+
+验证：新增 `test/outline_test.dart` 9 个用例（Python 行号 / 方法层级 / 三引号与注释 /
+Tab 缩进，C 行号 / 控制语句排除 / 注释排除 / C++ 复用，空文件与未知语言），
+Flutter 全量 249 → **258**，`flutter analyze` 无问题。
+
