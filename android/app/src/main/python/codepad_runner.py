@@ -10,6 +10,7 @@
    用户点「停止」时抛 KeyboardInterrupt —— 否则死循环的 Python 脚本只能杀 App。
 """
 
+import os
 import sys
 import traceback
 
@@ -109,6 +110,14 @@ def run(path, out_cb, err_cb, read_line, argv):
     sys.argv = [path] + list(argv or [])
 
     exit_code = 0
+
+    # 同工程的其它 .py 与主脚本放在同一目录；不加 sys.path 的话
+    # `import util` 一定 ModuleNotFoundError（初学者最难懂的报错之一）。
+    script_dir = os.path.dirname(os.path.abspath(path))
+    added_path = script_dir not in sys.path
+    if added_path:
+        sys.path.insert(0, script_dir)
+
     sys.settrace(_tracer)
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as handle:
@@ -139,5 +148,7 @@ def run(path, out_cb, err_cb, read_line, argv):
         sys.settrace(old_trace)
         sys.stdout, sys.stderr, sys.stdin = old_stdout, old_stderr, old_stdin
         sys.argv = old_argv
+        if added_path and script_dir in sys.path:
+            sys.path.remove(script_dir)
 
     return exit_code

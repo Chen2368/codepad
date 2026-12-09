@@ -1508,3 +1508,37 @@ SyntaxError: invalid character '（' (U+FF08)
 
 验证：`test/python_cheatsheet_test.dart` 6 个用例（5 个内容完整性 + 1 个
 滚动渲染），Flutter 测试 238 → **244**，`flutter analyze` 无问题。
+
+## 二十九、1.9.0：自己的 .py 也能 import 了
+
+一个工程里写两个文件是最普通的事：`main.py` 里 `import util`。之前 CodePad 只把
+**当前这一个文件**写进临时目录，于是 `import util` 永远
+`ModuleNotFoundError: No module named 'util'` —— 这个报错在初学者眼里几乎等于
+「Python 坏了」，而真正的原因是运行时只看得到一个文件。
+
+做法分两半：
+
+1. **Dart 侧**（`lib/runtime/python_runtime_engine.dart`）：把工程里所有 `.py`
+   都写进同一个临时目录（`<workDir>/py/<slug>/`），用「文件名 → 文件」的映射去重，
+   **主文件最后写**，保证跑的是编辑器里的那一份。非 `.py` 文件不写。
+2. **Python 侧**（`android/app/src/main/python/codepad_runner.py`）：`run()` 开头
+   把脚本所在目录插到 `sys.path[0]`，`finally` 里再 `remove` 掉 ——
+   不能只 insert 不还，否则同一个进程里跑第二次会越堆越多。
+
+这样 `import util`、`from util import add`、`import util as u` 都能用；
+Python 的常规语义（同名模块只加载一次、`__pycache__` 不生成到用户目录）保持不变。
+
+边界与取舍：
+
+- **同名文件会覆盖**：两个子目录里都有 `util.py` 时只有一份能活下来（扁平目录），
+  以映射里后写的为准，主文件永远最后写。真正的包（`pkg/__init__.py`）暂不支持。
+- **只加一层目录**，不做递归 `sys.path` 补全，所以 `pkg/mod.py` 里再 `import` 兄弟模块
+  仍然会失败 —— 这一条写进文档，不当成 bug。
+- 报错里的路径仍然是临时目录的真实路径，点击照样能跳回编辑器
+  （`PythonDiagnosticParser` 只取文件名，不受目录影响）。
+
+验证：`scripts/python-runner-test.py` 新增三条用例
+（`test_sibling_module_is_importable` / `test_sys_path_restored_after_run` /
+`test_import_missing_module_still_reports`），用真 Python 跑；
+`test/python_engine_test.dart` 新增两条（多文件落盘 + 同名冲突以主文件为准）。
+Flutter 测试 244 → **246**，`flutter analyze` 无问题。

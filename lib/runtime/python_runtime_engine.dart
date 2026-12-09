@@ -59,8 +59,21 @@ class PythonRuntimeEngine implements RuntimeEngine {
       await dir.delete(recursive: true);
     }
     await dir.create(recursive: true);
+
+    // 同工程的其它 .py 也写进同一个目录：`import util` / `from util import x`
+    // 才有东西可导（运行器会把该目录加进 sys.path）。同名文件后者覆盖前者，
+    // 主文件最后写，保证跑的是编辑器里的那一份。
+    final Map<String, SourceFile> byName = <String, SourceFile>{};
+    for (final SourceFile other in projectFiles) {
+      if (other.path.toLowerCase().endsWith('.py')) {
+        byName[other.fileName] = other;
+      }
+    }
+    byName[file.fileName] = file;
+    for (final SourceFile module in byName.values) {
+      await File(p.join(dir.path, module.fileName)).writeAsString(module.content);
+    }
     final File script = File(p.join(dir.path, file.fileName));
-    await script.writeAsString(file.content);
 
     try {
       final Map<Object?, Object?>? raw =

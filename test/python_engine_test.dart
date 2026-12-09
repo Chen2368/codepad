@@ -128,6 +128,51 @@ void main() {
     expect((stdinCall.arguments as Map<Object?, Object?>)['text'], '42');
   });
 
+  test('同工程的其它 .py 一起写进同一目录（import 才找得到）', () async {
+    final PythonRuntimeEngine engine =
+        PythonRuntimeEngine(workDir: workDir, channel: channel);
+    addTearDown(engine.dispose);
+
+    final RunResult result = await engine.run(
+      script,
+      projectFiles: const <SourceFile>[
+        script,
+        SourceFile(path: 'util.py', content: 'def add(a, b):\n    return a + b\n'),
+        SourceFile(path: 'lib/extra.py', content: 'X = 1\n'),
+        SourceFile(path: 'notes.txt', content: '不算 Python 文件\n'),
+      ],
+    );
+
+    expect(result.status, RunStatus.success);
+    final Map<Object?, Object?> runArgs =
+        calls.firstWhere((MethodCall c) => c.method == 'run').arguments
+            as Map<Object?, Object?>;
+    final String dir = File(runArgs['path'] as String).parent.path;
+
+    expect(File('$dir${Platform.pathSeparator}main.py').existsSync(), isTrue);
+    expect(File('$dir${Platform.pathSeparator}util.py').existsSync(), isTrue);
+    expect(File('$dir${Platform.pathSeparator}extra.py').existsSync(), isTrue);
+    expect(File('$dir${Platform.pathSeparator}notes.txt').existsSync(), isFalse);
+  });
+
+  test('主文件与同名兄弟文件冲突时，跑的是编辑器里那份', () async {
+    final PythonRuntimeEngine engine =
+        PythonRuntimeEngine(workDir: workDir, channel: channel);
+    addTearDown(engine.dispose);
+
+    await engine.run(
+      script,
+      projectFiles: const <SourceFile>[
+        SourceFile(path: 'main.py', content: 'print("旧内容")\n'),
+      ],
+    );
+
+    final Map<Object?, Object?> args =
+        calls.firstWhere((MethodCall c) => c.method == 'run').arguments
+            as Map<Object?, Object?>;
+    expect(File(args['path'] as String).readAsStringSync(), script.content);
+  });
+
   test('语言与命令回显', () {
     final PythonRuntimeEngine engine =
         PythonRuntimeEngine(workDir: workDir, channel: channel);

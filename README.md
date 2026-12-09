@@ -2,7 +2,7 @@
 
 面向平板（华为 HarmonyOS 4.x / Android）的**轻量级移动编程工具**：在平板上直接写、编译、运行 **C** 程序（C++ / Python 排后续阶段），替代装不上的 VS Code。
 
-当前状态：**Phase 3 完成并在真机验证通过（**1.8.0**，C 完整支持 + 闪退取证 + C + Python 双语言，报错可跳行：标准库 43/44 头、自检 7 项、链接失败自动补救、崩溃/内存/生命周期可追溯）** —— C 语言真编译真运行，编译错误可点击跳行、带中文提示，支持多 `.c` 文件与标准输入，内置一键编译器自检。
+当前状态：**Phase 3 完成并在真机验证通过（**1.9.0**，C 完整支持 + 闪退取证 + C + Python 双语言，报错可跳行：标准库 43/44 头、自检 7 项、链接失败自动补救、崩溃/内存/生命周期可追溯）** —— C 语言真编译真运行，编译错误可点击跳行、带中文提示，支持多 `.c` 文件与标准输入，内置一键编译器自检。
 `flutter analyze` 无问题、`flutter test` 227 个测试全绿、release APK 20.2 MB（仅 arm64）；C 标准库覆盖见 `scripts\c-coverage-test.ps1`（头文件 43/44、功能组 17/18、真实缺口 0），Python runner 另见 `scripts\python-runner-test.py`（13 个用例）。
 
 
@@ -48,6 +48,7 @@ un-begin/run-end，下次启动即可判断「上次是否死在运行 C 期间�
 > - **1.2.0（示例可验证 + 停止更干净）**：Python 入门工程新增 `input.py`（敲数字回车，演示 `input()` 与空行结束）与 `stats.py`（字典计数 / 列表推导 / f-string 对齐）；`_Reader` 读到 EOF 时先判断停止标志，用户点「停止」改为抛 `KeyboardInterrupt`，控制台只留一行 [已停止] 而不是一大段 `EOFError` traceback。`scripts\python-runner-test.py` 新增 `TemplateTest`，直接从 `template_catalog.dart` 抠出所有 Python 示例丢给真 Python 跑，断言退出码 0 / 有输出 / 无 stderr。新增 2 个 Dart 测试（共 201）。
 > - **1.3.0（Python 更懂你）**：报错提示从「按异常类型」细化到「按具体消息」—— `SyntaxError` 分清少冒号 / 括号没闭合 / 中文标点 / 字符串引号没闭合，`TypeError` 指出 `str(n)` 的写法，`NameError` / `KeyError` / `ModuleNotFoundError` 把具体名字、键、模块名带进提示（`_refineHint`，10 个新测试）；Python 里回车自动缩进改为认冒号（`if x:` / `for i in y:` / `def f():` 下一行自动缩进一级，`else:` / `elif` / `return` 等自动回退），`CodeIndentFormatter` 新增可配置 `blockSuffixes`，C 仍是 `{`（新增 3 个测试，共 214）。
 > - **1.4.0（整条调用栈都能跳）**：Python 的 traceback 现在不是只报最里面一行 —— `PythonDiagnosticParser.parseLineAll()` 会一次给出整条调用栈，问题面板里外层是「说明」、最里面是「错误」，**点哪一层就跳到哪一层**（`main() → main.py:12`）。标准库 / 运行时的帧自动过滤（`chaquopy`、`site-packages`、`python3.10/`），不会让你跳进看不懂的库文件。新增 5 个测试（共 219）。
+> - **1.9.0（自己的 .py 也能 import 了）**：同一个工程里的 `util.py` / `helper.py` 不再报 `ModuleNotFoundError` —— 运行前把该工程所有 `.py` 写进同一目录，运行器再把该目录挂到 `sys.path`，跑完复原。`import util` / `from util import add` / `import util as u` 都能用，同名文件以编辑器里的为准。新增 3 个运行器用例（可导入 / sys.path 复原 / 缺模块仍报错）与 2 个 Dart 用例（共 246）。
 > - **1.8.0（Python 速查页）**：设置 → 帮助 → Python 速查。五个分组：平板上的三个坑（中文标点 / input() / 第三方库）、语法要点（缩进冒号、f-string、列表推导、切片）、内置函数 20 个、常用标准库 8 个、12 类报错的原因与修法。示例代码等宽显示且可整段选中复制。内容与补全词表用测试绑在一起（补全里有、速查里没有就会失败）。新增 6 个测试（共 244）。
 > - **1.7.0（中文标点不再坑人）**：新增 `PythonPunctLint` —— 平板上用中文输入法，`print（"hi"）` 的全角括号会让 Python 抛 `SyntaxError: invalid character '（'`，现在运行前就逐个指出来（可点跳行，提示「换成半角的 (」）。小状态机区分注释 / 单双三引号字符串 / 反斜杠转义，中文注释和 `print("你好，世界")` 不会误报；表意空格 U+3000 单独提示。新增 10 个测试（共 238）。
 > - **1.6.0（示例更全）**：Python 入门工程从 4 个文件扩到 7 个 —— 新增 `class.py`（类 / `__init__` / `__str__` / `raise`）、`errors.py`（`try` / `except` / `else` / `finally` 与自己抛异常）、`funcs.py`（默认参数、关键字参数、`*args` / `**kwargs`、生成器 `yield`、递归）。三个都给全中文注释、都不等输入、都只用标准库；`scripts\python-runner-test.py` 的 `TemplateTest` 现在覆盖全部 7 个模板（断言数从 4 提到 7），新增 1 个 Dart 测试（共 228）。
@@ -80,7 +81,7 @@ un-begin/run-end，下次启动即可判断「上次是否死在运行 C 期间�
 
 [**⬇ 下载 CodePad（arm64）**](https://github.com/Chen2368/codepad/releases/latest)
 
-- `CodePad-1.8.0-release-arm64.apk` — 20.2 MB（21 178 323 字节），平板上直接安装（**仅 arm64**）
+- `CodePad-1.9.0-release-arm64.apk` — 20.2 MB，平板上直接安装（**仅 arm64**）
 - 调试版需自行构建：`flutter build apk --debug --target-platform android-arm64`
 
 校验（release 包，即 GitHub Release 上那个文件）：
@@ -92,7 +93,7 @@ sha256 f2ce2349dced1f041a8d490baa93b2d8f0e10f96f986d1dd3efb291cb3ccbb31
 包信息（`aapt2 dump badging` / `dump xmltree` 实测）：
 
 ```
-package: name='com.codepad.codepad' versionCode='38' versionName='1.8.0'
+package: name='com.codepad.codepad' versionCode='39' versionName='1.9.0'
 application-label:'CodePad'
 minSdkVersion:'24'   targetSdkVersion:'36'   compileSdkVersion='36'
 extractNativeLibs='true'

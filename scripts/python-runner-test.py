@@ -162,6 +162,26 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(out, "after stop\n")
 
+    def test_sibling_module_is_importable(self) -> None:
+        """同工程的 util.py 必须能被 import —— 运行器要把脚本目录加进 sys.path。"""
+        with io.open(os.path.join(self.tmp, "util.py"), "w", encoding="utf-8") as fh:
+            fh.write("def add(a, b):\n    return a + b\n")
+        code, out, err = self.run_script(
+            "import util\nprint(util.add(1, 2))\n"
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, "3\n")
+
+    def test_sys_path_restored_after_run(self) -> None:
+        before = list(sys.path)
+        self.run_script("print('x')\n")
+        self.assertEqual(sys.path, before)
+
+    def test_import_missing_module_still_reports(self) -> None:
+        code, out, err = self.run_script("import nosuchmodule\n")
+        self.assertEqual(code, 1)
+        self.assertIn("ModuleNotFoundError", err)
+
     def test_cancel_while_waiting_for_input(self) -> None:
         """卡在 input() 时点停止，应当干净地报「已停止」而不是刷 EOFError。"""
         path = self.write_script("name = input('who? ')\nprint('hi', name)\n")
