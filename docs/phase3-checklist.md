@@ -1842,5 +1842,8 @@ before using Python, or use PyApplication to do this automatically.
 APK：21 230 383 B，sha256 f99df506f24acb376095693076bcb398b8d4d30072daded411f8776dc7737dd5，
 versionCode 50 / versionName 1.19.1 / 仅 arm64-v8a。
 
+CI 资产（Release v1.19.1 实际产物）：21 208 127 B，
+sha256 e7e5b50ffca17c83c6e44f541c25df6254301b92644e7ae9ceef826770990c53。
+
 教训：把「解释器能不能起来」和「业务逻辑对不对」分开测 —— 自检把 Python 单独列一项，
 一条 `Cannot use GenericPlatform` 就直接指到了初始化顺序，比在运行按钮上瞎试快得多。
