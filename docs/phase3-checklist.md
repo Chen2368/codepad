@@ -1484,3 +1484,27 @@ SyntaxError: invalid character '（' (U+FF08)
 中文注释不算 / 字符串不算 / 三引号整段不算 / 三引号结束后继续查 / 转义引号 /
 表意空格 / limit / 未闭合单引号不扩散）。Flutter 测试 228 → **238**，
 `flutter analyze` 无问题（顺手去掉两处多余的非空断言）。
+
+### 1.8.0：Python 速查页，平板上没有浏览器也能查
+
+平板上没有浏览器（或者有也不想切来切去），而 Python 的语法、内置函数、
+常用标准库、报错对照这些内容最常翻。新增「设置 → 帮助 → Python 速查」，
+五个分组滚到底，示例代码都能整段选中复制到编辑器里跑：
+
+- **平板上的三个坑**：中文标点 / `input()` 从哪读 / 装不了的第三方库；
+- **语法要点**：缩进与冒号、f-string 格式化、列表推导、切片；
+- **内置函数**：print / input / len / range / int / float / str / list /
+  dict / set / sum / max / min / sorted / enumerate / zip / abs / round /
+  type / isinstance；
+- **常用标准库**：math / random / statistics / datetime / collections /
+  itertools / json / re —— 全都只讲内置标准库（第三方库本工程装不了）；
+- **报错怎么办**：12 类常见异常，一句原因 + 修法。
+
+数据与页面都在 `lib/features/help/python_cheatsheet.dart`。测试守两件事：
+(1) 内容完整性 —— 分组标题与条目非空、同组不重名、示例代码不含全角标点
+（故意写错的对照例用 `isBadExample` 标记，测试时豁免）；
+(2) 与补全词表不脱节 —— `pythonCompletions` 里 `detail == '内置'` 的函数，
+速查表里必须有对应条目。
+
+验证：`test/python_cheatsheet_test.dart` 6 个用例（5 个内容完整性 + 1 个
+滚动渲染），Flutter 测试 238 → **244**，`flutter analyze` 无问题。

@@ -9,6 +9,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/diagnostics/crash_logger.dart';
 import '../editor/highlight/code_palette.dart';
 import 'diagnostics_section.dart';
+import '../help/python_cheatsheet.dart';
 import 'storage_update_section.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../runtime/native_toolchain.dart';
@@ -279,6 +280,20 @@ class SettingsPage extends StatelessWidget {
                   DiagnosticsSection(crashLogger: crashLogger),
                   const _SectionTitle('存储与更新'),
                   StorageUpdateSection(settings: settings),
+                  const _SectionTitle('帮助'),
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.menu_book_outlined),
+                      title: const Text('Python 速查'),
+                      subtitle: const Text('常用语法 / 内置函数 / 标准库 / 报错对照，可整段复制'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const PythonCheatsheetPage(),
+                        ),
+                      ),
+                    ),
+                  ),
                   const _SectionTitle('关于'),
                   const Card(
                     child: Column(
@@ -298,7 +313,7 @@ class SettingsPage extends StatelessWidget {
                         ListTile(
                           title: Text('当前阶段'),
                           subtitle: Text(
-                            'Phase 3：C 语言真编译真运行；C++ / Python 运行时后续接入',
+                            'Phase 3：C 语言真编译真运行；Python 3.10 内嵌运行；C++ 待接入 clang',
                           ),
                         ),
                       ],
