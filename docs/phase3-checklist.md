@@ -1878,3 +1878,6 @@ Kotlin 侧 `runner.callAttr("run", path, out, err, reader, ArrayList(argv), root
 
 APK：21 230 727 B，sha256 d04f5194bb19f73521c1741602beeac2020a3379f16bb4f7db1f181590ac828f，
 versionCode 51 / versionName 1.19.2 / 仅 arm64-v8a（`app.imy` 内 `codepad_runner.py` 6234 B，已确认含 `_to_str_list`）。
+
+CI 资产（Release v1.19.2 实际产物）：21 208 523 B，
+sha256 00773c48d135d1b4e93e48326a9d7396631e196e05125460bef705c8ed99055b。
