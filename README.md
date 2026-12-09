@@ -2,7 +2,7 @@
 
 面向平板（华为 HarmonyOS 4.x / Android）的**轻量级移动编程工具**：在平板上直接写、编译、运行 **C** 程序（C++ / Python 排后续阶段），替代装不上的 VS Code。
 
-当前状态：**Phase 3 完成并在真机验证通过（**1.6.0**，C 完整支持 + 闪退取证 + C + Python 双语言，报错可跳行：标准库 43/44 头、自检 7 项、链接失败自动补救、崩溃/内存/生命周期可追溯）** —— C 语言真编译真运行，编译错误可点击跳行、带中文提示，支持多 `.c` 文件与标准输入，内置一键编译器自检。
+当前状态：**Phase 3 完成并在真机验证通过（**1.7.0**，C 完整支持 + 闪退取证 + C + Python 双语言，报错可跳行：标准库 43/44 头、自检 7 项、链接失败自动补救、崩溃/内存/生命周期可追溯）** —— C 语言真编译真运行，编译错误可点击跳行、带中文提示，支持多 `.c` 文件与标准输入，内置一键编译器自检。
 `flutter analyze` 无问题、`flutter test` 227 个测试全绿、release APK 20.2 MB（仅 arm64）；C 标准库覆盖见 `scripts\c-coverage-test.ps1`（头文件 43/44、功能组 17/18、真实缺口 0），Python runner 另见 `scripts\python-runner-test.py`（13 个用例）。
 
 
@@ -79,19 +79,19 @@ un-begin/run-end，下次启动即可判断「上次是否死在运行 C 期间�
 
 [**⬇ 下载 CodePad（arm64）**](https://github.com/Chen2368/codepad/releases/latest)
 
-- `CodePad-1.6.0-release-arm64.apk` — 20.2 MB，平板上直接安装（**仅 arm64**）
+- `CodePad-1.7.0-release-arm64.apk` — 20.0 MB（20 998 887 字节），平板上直接安装（**仅 arm64**）
 - 调试版需自行构建：`flutter build apk --debug --target-platform android-arm64`
 
-校验（release 包）：
+校验（release 包，即 GitHub Release 上那个文件）：
 
 ```
-sha256 E52350A22C3137B0797F5F57EB7C4AAD92DD3C939F65B4AB15F9B7B1E34422FA
+sha256 e9ee1f87e1cea79a8d96831c0b4c8f25bc4ae1e95f6ef68af6d5c0c215cb6cea
 ```
 
 包信息（`aapt2 dump badging` / `dump xmltree` 实测）：
 
 ```
-package: name='com.codepad.codepad' versionCode='36' versionName='1.6.0'
+package: name='com.codepad.codepad' versionCode='37' versionName='1.7.0'
 application-label:'CodePad'
 minSdkVersion:'24'   targetSdkVersion:'36'   compileSdkVersion='36'
 extractNativeLibs='true'
