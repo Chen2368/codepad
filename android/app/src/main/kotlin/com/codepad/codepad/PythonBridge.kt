@@ -32,6 +32,11 @@ class PythonBridge(
     @Volatile private var cancelled = false
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        val initError = ensureStarted()
+        if (initError != null) {
+            result.error("python_init", initError, null)
+            return
+        }
         when (call.method) {
             "probe" -> {
                 try {
@@ -39,7 +44,7 @@ class PythonBridge(
                     result.success(mapOf("available" to true, "version" to version))
                 } catch (error: Throwable) {
                     result.success(
-                        mapOf("available" to false, "error" to (error.message ?: "Python 初始化失败")),
+                        mapOf("available" to false, "error" to error.stackTraceToString()),
                     )
                 }
             }
@@ -87,6 +92,25 @@ class PythonBridge(
         }
     }
 
+    /**
+     * Chaquopy 必须先 `Python.start(AndroidPlatform(...))` 才能用。
+     *
+     * MainActivity 里已经初始化过一次；这里再兜一层，保证任何调用路径
+     * （包括以后从别处进来的调用）都不会拿到「GenericPlatform」那个错误。
+     * 返回 null 表示可用，否则返回带完整堆栈的说明。
+     */
+    private fun ensureStarted(): String? {
+        if (Python.isStarted()) {
+            return null
+        }
+        return try {
+            Python.start(com.chaquo.python.android.AndroidPlatform(context))
+            null
+        } catch (error: Throwable) {
+            "Python 初始化失败：\n" + error.stackTraceToString()
+        }
+    }
+
     private fun startRun(
         file: File,
         root: String?,
@@ -122,7 +146,7 @@ class PythonBridge(
                 )
                 exitCode = code.toInt()
             } catch (error: Throwable) {
-                failure = error.message ?: error.toString()
+                failure = error.stackTraceToString()
                 // Python 异常已在脚本里打印过 traceback，这里只兜底
                 main.post { channel.invokeMethod("onOutput", mapOf("stream" to "stderr", "text" to "$failure\n")) }
             } finally {

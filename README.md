@@ -2,7 +2,7 @@
 
 面向平板（华为 HarmonyOS 4.x / Android）的**轻量级移动编程工具**：在平板上直接写、编译、运行 **C** 程序（C++ / Python 排后续阶段），替代装不上的 VS Code。
 
-当前状态：**Phase 3 完成并在真机验证通过（**1.19.0**，C 完整支持 + 闪退取证 + C + Python 双语言，报错可跳行、函数大纲可跳转、Tab 整块缩进、Ctrl+/ 一键注释、复制/删除/上下移行、括号引号自动配全、补全能跨文件、工程内查找：标准库 43/44 头、自检 7 项、链接失败自动补救、崩溃/内存/生命周期可追溯）** —— C 语言真编译真运行，编译错误可点击跳行、带中文提示，支持多 `.c` 文件与标准输入，内置一键编译器自检。
+当前状态：**Phase 3 完成并在真机验证通过（**1.19.1**，C 完整支持 + 闪退取证 + C + Python 双语言，报错可跳行、函数大纲可跳转、Tab 整块缩进、Ctrl+/ 一键注释、复制/删除/上下移行、括号引号自动配全、补全能跨文件、工程内查找：标准库 43/44 头、自检 7 项、链接失败自动补救、崩溃/内存/生命周期可追溯）** —— C 语言真编译真运行，编译错误可点击跳行、带中文提示，支持多 `.c` 文件与标准输入，内置一键编译器自检。
 `flutter analyze` 无问题、`flutter test` 331 个测试全绿、release APK 20.2 MB（仅 arm64）；C 标准库覆盖见 `scripts\c-coverage-test.ps1`（头文件 43/44、功能组 17/18、真实缺口 0），Python runner 另见 `scripts\python-runner-test.py`（18 个用例）。
 
 
@@ -48,6 +48,13 @@ un-begin/run-end，下次启动即可判断「上次是否死在运行 C 期间�
 > - **1.2.0（示例可验证 + 停止更干净）**：Python 入门工程新增 `input.py`（敲数字回车，演示 `input()` 与空行结束）与 `stats.py`（字典计数 / 列表推导 / f-string 对齐）；`_Reader` 读到 EOF 时先判断停止标志，用户点「停止」改为抛 `KeyboardInterrupt`，控制台只留一行 [已停止] 而不是一大段 `EOFError` traceback。`scripts\python-runner-test.py` 新增 `TemplateTest`，直接从 `template_catalog.dart` 抠出所有 Python 示例丢给真 Python 跑，断言退出码 0 / 有输出 / 无 stderr。新增 2 个 Dart 测试（共 201）。
 > - **1.3.0（Python 更懂你）**：报错提示从「按异常类型」细化到「按具体消息」—— `SyntaxError` 分清少冒号 / 括号没闭合 / 中文标点 / 字符串引号没闭合，`TypeError` 指出 `str(n)` 的写法，`NameError` / `KeyError` / `ModuleNotFoundError` 把具体名字、键、模块名带进提示（`_refineHint`，10 个新测试）；Python 里回车自动缩进改为认冒号（`if x:` / `for i in y:` / `def f():` 下一行自动缩进一级，`else:` / `elif` / `return` 等自动回退），`CodeIndentFormatter` 新增可配置 `blockSuffixes`，C 仍是 `{`（新增 3 个测试，共 214）。
 > - **1.4.0（整条调用栈都能跳）**：Python 的 traceback 现在不是只报最里面一行 —— `PythonDiagnosticParser.parseLineAll()` 会一次给出整条调用栈，问题面板里外层是「说明」、最里面是「错误」，**点哪一层就跳到哪一层**（`main() → main.py:12`）。标准库 / 运行时的帧自动过滤（`chaquopy`、`site-packages`、`python3.10/`），不会让你跳进看不懂的库文件。新增 5 个测试（共 219）。
+> - **1.19.1（修「Python 跑不起来」）**：真机自检暴露的老问题 —— `MainActivity` 继承的是
+> `FlutterActivity` 而不是 Chaquopy 的 `PyApplication`，Chaquopy 于是退回 `GenericPlatform`，
+> 一碰 Python 就抛 `Cannot use GenericPlatform on Android`，Python 一条都跑不了
+> （C 走 tcc 子进程，跟 Chaquopy 无关，所以自检 7/8 通过、只挂 Python）。
+> 修法：`MainActivity.configureFlutterEngine` 里先 `Python.start(AndroidPlatform(applicationContext))`
+> （用 `Python.isStarted()` 做幂等保护），`PythonBridge` 里再加一层 `ensureStarted()` 兜底，
+> 失败时把**完整堆栈**写进控制台而不是只有一行 message。
 > - **1.19.0（工程内查找）**：工具栏新加「搜索」按钮（**Ctrl+F**）：输入关键字，工程里**所有源文件**的命中行都列出来，标 `文件:行号`，点一条就跳到那一行并选中命中片段。大小写不敏感；无命中、无输入各有提示。文件查找（Ctrl+P）仍单独可用。底层是原来就有、一直没接界面的 `matchInFile` / `searchProject`（纯逻辑，预先算好每行起点，不逐个命中重数换行）。新增 5 个测试（共 331）。
 > - **1.18.0（补全跨文件）**：1.17.0 只补当前文件的名字，写多文件工程时还是得切到 `util.py` 看一眼 `average` 怎么拼。现在**工程里所有源文件**的函数 / 类 / 变量都进补全条，标「工程」；当前文件的名字仍排最前，同名只留一次。顺带把 `CodeEditorView` 的补全调用改成按文件语言挑词表。新增 2 个测试（共 326）。
 > - **1.17.0（本文件里的名字也能补全）**：补全条以前只给关键字和标准库，写第二遍 `average(...)` 时还得凭记忆敲全。现在**当前文件里出现过的名字**（Python 的 `def` / `class` / 循环变量 / 赋值变量，C 的函数 / `struct` / `typedef` / `#define` / 全局变量）都抽出来排在最前面，同名的只留一次；注释和三引号字符串里的假函数不会混进来。顺手修掉一个老问题：Python 文件的补全条以前拿的是 C 的词表，现在按文件语言挑表。新增 8 个测试（共 324）。
@@ -91,19 +98,19 @@ un-begin/run-end，下次启动即可判断「上次是否死在运行 C 期间�
 
 [**⬇ 下载 CodePad（arm64）**](https://github.com/Chen2368/codepad/releases/latest)
 
-- `CodePad-1.19.0-release-arm64.apk` — 20.2 MB（21 230 375 字节），平板上直接安装（**仅 arm64**）
+- `CodePad-1.19.1-release-arm64.apk` — 20.2 MB（21 230 383 字节），平板上直接安装（**仅 arm64**）
 - 调试版需自行构建：`flutter build apk --debug --target-platform android-arm64`
 
 校验（release 包，即 GitHub Release 上那个文件）：
 
 ```
-sha256 34a1960fd6de317080cbc4816c437d85ac783c130809996a540b554df83ba84c
+sha256 f99df506f24acb376095693076bcb398b8d4d30072daded411f8776dc7737dd5
 ```
 
 包信息（`aapt2 dump badging` / `dump xmltree` 实测）：
 
 ```
-package: name='com.codepad.codepad' versionCode='49' versionName='1.19.0'
+package: name='com.codepad.codepad' versionCode='50' versionName='1.19.1'
 application-label:'CodePad'
 minSdkVersion:'24'   targetSdkVersion:'36'   compileSdkVersion='36'
 extractNativeLibs='true'

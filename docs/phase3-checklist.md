@@ -1807,3 +1807,40 @@ Flutter 全量 324 → **326**，`flutter analyze` 无问题。
 验证：`test/project_search_test.dart` 新增 2 个用例（大小写不敏感、列号与偏移）、
 `test/search_panel_test.dart` 3 个用例（提示、预览与文件:行号、点击回调），
 Flutter 全量 326 → **331**，`flutter analyze` 无问题。
+
+---
+
+## 第四十节：1.19.1，修「Python 一条都跑不起来」
+
+真机自检的输出（用户贴回来的原文）：
+
+```
+[FAIL] python — Python 运行时（嵌入式 CPython）
+Cannot use GenericPlatform on Android. Call Python.start(new AndroidPlatform(context))
+before using Python, or use PyApplication to do this automatically.
+说明: 退出码 1；Cannot use GenericPlatform on Android. ...
+```
+
+根因：Chaquopy 需要「平台」才知道去哪里找 stdlib、往哪写缓存。它默认靠
+`PyApplication`（一个 Application 子类）在 `onCreate` 里做这件事；本项目 `MainActivity`
+继承的是 `FlutterActivity`，清单里也没有 `PyApplication`，于是 Chaquopy 退回到
+`GenericPlatform`（面向桌面 CPython 的占位实现），任何 `Python.getInstance()` 都直接抛错。
+
+为什么只有 Python 挂：C 走 tcc（`libtcc.so` + 子进程），跟 Chaquopy 完全无关；
+所以自检 7 项 C 全过（shim / hello / format / math / loop / multi / headers），第 8 项 Python 失败。
+
+修法（两处，双保险）：
+- `android/app/src/main/kotlin/com/codepad/codepad/MainActivity.kt`：`configureFlutterEngine`
+  里 `installCrashHandler()` 之后加
+  `if (!Python.isStarted()) Python.start(AndroidPlatform(applicationContext))`，
+  import `com.chaquo.python.Python` / `com.chaquo.python.android.AndroidPlatform`。
+- `PythonBridge.kt`：新增 `private fun ensureStarted(): String?`，`onMethodCall` 开头统一调用，
+  返回非 null 就直接 `result.error("python_init", ...)`；`probe` 与 `startRun` 的异常改成
+  `error.stackTraceToString()`，控制台里能看到完整 Java 堆栈，不用再靠猜。
+
+验证：`flutter analyze` 无问题，`flutter test` 331 全绿（Kotlin 侧改动不进单测，靠真机自检）。
+APK：21 230 383 B，sha256 f99df506f24acb376095693076bcb398b8d4d30072daded411f8776dc7737dd5，
+versionCode 50 / versionName 1.19.1 / 仅 arm64-v8a。
+
+教训：把「解释器能不能起来」和「业务逻辑对不对」分开测 —— 自检把 Python 单独列一项，
+一条 `Cannot use GenericPlatform` 就直接指到了初始化顺序，比在运行按钮上瞎试快得多。

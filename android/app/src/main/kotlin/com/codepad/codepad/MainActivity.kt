@@ -2,6 +2,8 @@ package com.codepad.codepad
 
 import android.content.Intent
 import android.util.Log
+import com.chaquo.python.Python
+import com.chaquo.python.android.AndroidPlatform
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -21,6 +23,13 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
 
         installCrashHandler()
+
+        // Chaquopy 必须先 start：FlutterActivity 不是 PyApplication，否则 Chaquopy
+        // 退回 GenericPlatform 并抛「Cannot use GenericPlatform on Android」，
+        // Python 就完全跑不起来（C 走 tcc 子进程，不受影响，所以只有 Python 挂）。
+        if (!Python.isStarted()) {
+            Python.start(AndroidPlatform(applicationContext))
+        }
 
         val compilerChannel =
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "codepad/compiler")
