@@ -151,6 +151,35 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(out, "a b\n")
 
+    def test_argv_from_java_arraylist(self) -> None:
+        """Kotlin 传的是 java.util.ArrayList：只能 len()/下标，不支持迭代。
+
+        真机上表现为 `TypeError: 'ArrayList' object is not iterable`，
+        这个假对象把同样的行为复现出来（__iter__ 直接抛 TypeError）。
+        """
+
+        class JavaList:
+            def __init__(self, items):
+                self._items = list(items)
+
+            def __len__(self):
+                return len(self._items)
+
+            def __getitem__(self, index):
+                if index >= len(self._items):
+                    raise IndexError(index)
+                return self._items[index]
+
+            def __iter__(self):
+                raise TypeError("'ArrayList' object is not iterable")
+
+        code, out, _ = self.run_script(
+            "import sys\nprint(' '.join(sys.argv[1:]))\n",
+            argv=JavaList(["x", "y"]),
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(out, "x y\n")
+
     def test_stdout_is_restored_after_run(self) -> None:
         real = sys.stdout
         self.run_script("print('x')\n")

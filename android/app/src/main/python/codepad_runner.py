@@ -23,6 +23,32 @@ def stop():
     _STOP["value"] = True
 
 
+def _to_str_list(value):
+    """把 Kotlin 传过来的 `java.util.ArrayList` 变成 Python 的字符串列表。
+
+    Chaquopy 暴露的 java.util.ArrayList 只支持 `len()` 和 `[i]`，**不支持迭代**，
+    直接 `list(argv)` 会抛 `TypeError: 'ArrayList' object is not iterable`。
+    这里先试常规迭代，不行再退回按下标取。
+    """
+    if value is None:
+        return []
+    try:
+        return [str(item) for item in value]
+    except TypeError:
+        pass
+    try:
+        count = len(value)
+    except Exception:
+        return []
+    items = []
+    for index in range(count):
+        try:
+            items.append(str(value[index]))
+        except Exception:
+            break
+    return items
+
+
 class _Writer:
     """把 write/flush 转发给 Kotlin 的回调对象。"""
 
@@ -107,7 +133,7 @@ def run(path, out_cb, err_cb, read_line, argv, root=""):
     sys.stdout = _Writer(out_cb)
     sys.stderr = _Writer(err_cb)
     sys.stdin = _Reader(read_line)
-    sys.argv = [path] + list(argv or [])
+    sys.argv = [str(path)] + _to_str_list(argv)
 
     exit_code = 0
 

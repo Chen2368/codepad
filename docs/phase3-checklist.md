@@ -1847,3 +1847,34 @@ sha256 e7e5b50ffca17c83c6e44f541c25df6254301b92644e7ae9ceef826770990c53。
 
 教训：把「解释器能不能起来」和「业务逻辑对不对」分开测 —— 自检把 Python 单独列一项，
 一条 `Cannot use GenericPlatform` 就直接指到了初始化顺序，比在运行按钮上瞎试快得多。
+
+---
+
+## 第四十一节：1.19.2，修 Python 传参（ArrayList 不可迭代）
+
+1.19.1 装上后 Python 起来了（不再报 GenericPlatform），但每次运行立刻抛：
+
+```
+com.chaquo.python.PyException: TypeError: 'ArrayList' object is not iterable
+at .codepad_runner.run(codepad_runner.py:110)
+```
+
+根因：`codepad_runner.py:110` 写的是 `sys.argv = [path] + list(argv or [])`。
+Kotlin 侧 `runner.callAttr("run", path, out, err, reader, ArrayList(argv), root ?: "")`
+传的是 `java.util.ArrayList`；Chaquopy 把 Java 容器暴露成 PyObject 时只实现 `len()` 与 `[]`，
+**没有 `__iter__`**，所以 `list(argv)` 直接抛 TypeError —— 与用户脚本无关，任何脚本第一次 run 就挂。
+
+修法：`codepad_runner.py` 新增 `_to_str_list(value)`，先 `[str(x) for x in value]`，
+捕获 TypeError 后退回 `for index in range(len(value)): value[index]`；
+`run()` 里改成 `sys.argv = [str(path)] + _to_str_list(argv)`。
+
+回归测试：`scripts/python-runner-test.py` 加 `test_argv_from_java_arraylist`，
+用一个 `__len__` / `__getitem__` 正常但 `__iter__` 直接 `raise TypeError("'ArrayList' object is not iterable")`
+的假对象模拟 Chaquopy 行为（19 个用例全过）。
+
+顺带发现：本机没有 Python 3.10，Gradle 会警告
+`Failed to compile to .pyc format: Couldn't find Python 3.10`，runner 以源码形式打进 `app.imy`，
+首次 import 在设备上编译，功能不受影响。
+
+APK：21 230 727 B，sha256 d04f5194bb19f73521c1741602beeac2020a3379f16bb4f7db1f181590ac828f，
+versionCode 51 / versionName 1.19.2 / 仅 arm64-v8a（`app.imy` 内 `codepad_runner.py` 6234 B，已确认含 `_to_str_list`）。
