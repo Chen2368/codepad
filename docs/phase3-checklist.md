@@ -1542,3 +1542,31 @@ Python 的常规语义（同名模块只加载一次、`__pycache__` 不生成�
 `test_import_missing_module_still_reports`），用真 Python 跑；
 `test/python_engine_test.dart` 新增两条（多文件落盘 + 同名冲突以主文件为准）。
 Flutter 测试 244 → **246**，`flutter analyze` 无问题。
+
+## 三十、1.10.0：改了 `util.py` 要能立刻生效
+
+1.9.0 让 `import util` 能跑起来了，但留下一个更隐蔽的坑：**Python 的模块缓存**。
+`import` 过的模块留在 `sys.modules` 里，而 CodePad 的 Python 跑在 App 进程内、
+是同一个解释器 —— 于是「改 `util.py` → 再点运行」拿到的还是上一次的旧代码。
+用户会以为「改了没保存」或者「编辑器坏了」，其实只是 `sys.path` 找对了、模块没重载。
+
+修法：`codepad_runner.run()` 在把脚本目录挂上 `sys.path` 之后，遍历 `sys.modules`，
+把 `__file__` 落在 `<workDir>/py/` 之下的模块全部删掉，再执行主脚本。
+删的范围是**整个 py 根目录**（不是单个工程子目录），因为切工程时也不该互相污染。
+标准库和内置模块的 `__file__` 不在这个目录下，不受影响。
+
+顺带把示例补全：`demo-python` 工程多了两个文件 ——
+
+- `util.py`：`average()` / `grade()` / `bar()` 三个函数，末尾一段
+  `if __name__ == "__main__":` 自测。**被 import 时不会打印任何东西**，
+  这是初学者最容易忽略的写法；
+- `multi.py`：`import util`、`from util import average, grade`、`import util as u`
+  三种写法各演示一次，再用 `u.bar()` 画条形图。
+
+这里有个测试设计上的变化值得记一笔：`scripts/python-runner-test.py` 原来是把每个
+模板写成一个独立文件、逐个跑；`multi.py` 要 `import util`，这个假设就不成立了。
+现在改成**先把全部模板按真实文件名写进同一个临时目录，再逐个运行**，
+并给 `pythonUtilModule` / `pythonMultiFileDemo` 登记真实文件名（`util.py` / `multi.py`）。
+另外每个用例前 `sys.modules.pop("util")`，否则前一个用例的模块会串到后一个。
+
+验证：Python 运行器用例 16 个全过；Flutter 测试 246 → **247**，`flutter analyze` 无问题。

@@ -58,3 +58,11 @@ zz_*
 
 # ---------- 本地工具链缓存（脚本默认放在仓库上一级或仓库内的 toolchain/）----------
 /toolchain/
+
+# Python ���棨�����ܲ���ʱ�����ɣ�
+__pycache__/
+*.pyc
+
+# Kotlin ���뻺��
+android/.kotlin/
+

@@ -65,6 +65,7 @@ class FakeIn:
 
 class RunnerTest(unittest.TestCase):
     def setUp(self) -> None:
+        sys.modules.pop("util", None)
         self.tmp = tempfile.mkdtemp(prefix="codepad-py-")
         codepad_runner.stop()  # 清掉上一次可能残留的停止标志
         time.sleep(0)  # 让 stop 生效
@@ -208,10 +209,16 @@ class TemplateTest(unittest.TestCase):
     # 每个模板需要喂的 stdin（input.py 要读数字）
     STDIN = {
         "pythonInputDemo": ["5", "1", "2", "3", ""],
-        "pythonFibDemo": [],
-        "pythonHelloWorld": [],
-        "pythonStatsDemo": [],
     }
+
+    # 模板常量名 -> 它在真实工程里的文件名（没列出的用 <常量名>.py）
+    FILE_NAMES = {
+        "pythonUtilModule": "util.py",
+        "pythonMultiFileDemo": "multi.py",
+    }
+
+    def setUp(self) -> None:
+        sys.modules.pop("util", None)
 
     def templates(self) -> dict[str, str]:
         with io.open(self.TEMPLATE_FILE, encoding="utf-8") as fh:
@@ -223,15 +230,22 @@ class TemplateTest(unittest.TestCase):
 
     def test_all_python_templates_run(self) -> None:
         blocks = self.templates()
-        self.assertGreaterEqual(len(blocks), 7, f"只找到 {sorted(blocks)}")
+        self.assertGreaterEqual(len(blocks), 9, f"只找到 {sorted(blocks)}")
         tmp = tempfile.mkdtemp(prefix="codepad-tpl-")
+        # 先把全部模板按真实文件名落盘：multi.py 要 import 得到 util.py，
+        # 「每个模板单独一个文件」的假设在这里不成立。
+        paths: dict[str, str] = {}
         for name, body in blocks.items():
+            file_name = self.FILE_NAMES.get(name, name + ".py")
+            paths[name] = os.path.join(tmp, file_name)
+            with io.open(paths[name], "w", encoding="utf-8") as fh:
+                fh.write(body)
+
+        for name in blocks:
             with self.subTest(template=name):
                 codepad_runner.stop()
                 time.sleep(0)
-                path = os.path.join(tmp, name + ".py")
-                with io.open(path, "w", encoding="utf-8") as fh:
-                    fh.write(body)
+                path = paths[name]
                 out, err = FakeOut(), FakeOut()
                 stdin = list(self.STDIN.get(name, [])) + [None]
                 code = codepad_runner.run(path, out, err, FakeIn(stdin), [])

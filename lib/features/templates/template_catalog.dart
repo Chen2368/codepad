@@ -64,6 +64,8 @@ class TemplateCatalog {
           const SourceFile(path: 'class.py', content: pythonClassDemo),
           const SourceFile(path: 'errors.py', content: pythonErrorDemo),
           const SourceFile(path: 'funcs.py', content: pythonFuncDemo),
+          const SourceFile(path: 'util.py', content: pythonUtilModule),
+          const SourceFile(path: 'multi.py', content: pythonMultiFileDemo),
         ],
         createdAt: now.subtract(const Duration(days: 1)),
         updatedAt: now.subtract(const Duration(hours: 2)),
@@ -320,6 +322,59 @@ def factorial(n):
 
 print("10! =", factorial(10))
 ''';
+
+  /// 可以被别的文件 import 的模块：函数 + 一个 `__main__` 自测。
+  static const String pythonUtilModule = r'''# util.py —— 别的文件 import util 就能拿到这些函数
+
+
+def average(numbers):
+    """返回平均值；空列表返回 0.0。"""
+    if not numbers:
+        return 0.0
+    return sum(numbers) / len(numbers)
+
+
+def grade(score):
+    """分数转等级，顺便演示多分支。"""
+    if score >= 90:
+        return "A"
+    elif score >= 80:
+        return "B"
+    elif score >= 60:
+        return "C"
+    return "D"
+
+
+def bar(value, width=20):
+    """用方块画条形，方便在控制台里看比例。"""
+    filled = int(round(value / 100 * width))
+    return "█" * filled + "·" * (width - filled)
+
+
+# 只有「直接运行这个文件」时才执行；被 import 时不会打扰别人。
+if __name__ == "__main__":
+    print("util 自测：", average([1, 2, 3]), grade(85))
+''';
+
+  /// 一个工程两个文件：multi.py 用 util.py 里的函数。
+  static const String pythonMultiFileDemo = r'''# multi.py —— 同一个工程里的另一个文件
+# 左边文件树里的 util.py 直接 import 就行，不用装、不用改 sys.path
+
+import util                      # 整个模块
+from util import average, grade  # 只要两个函数
+import util as u                 # 起个别名
+
+scores = [92, 78, 65, 88, 50]
+
+print("平均分：", average(scores))
+print("等级：", grade(average(scores)))
+
+for score in scores:
+    print(f"{score:>3} 分  {u.bar(score)}")
+
+print("最高分：", max(scores), "最低分：", min(scores))
+''';
+
 
   /// 高数用得上的示例工程（可以在首页一键加入，不必手打代码）。
   static List<Project> calculusProjects() {

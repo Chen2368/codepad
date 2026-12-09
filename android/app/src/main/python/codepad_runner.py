@@ -118,6 +118,20 @@ def run(path, out_cb, err_cb, read_line, argv):
     if added_path:
         sys.path.insert(0, script_dir)
 
+    # 同一个解释器里反复运行，上一轮的 `import util` 还留在 sys.modules，
+    # 改了 util.py 也不生效 —— 每次运行前把工程目录里的模块清掉。
+    project_root = os.path.dirname(script_dir) + os.sep
+    for module_name in list(sys.modules):
+        module_file = getattr(sys.modules.get(module_name), "__file__", None)
+        if not module_file:
+            continue
+        try:
+            module_abs = os.path.abspath(module_file)
+        except (OSError, ValueError):
+            continue
+        if module_abs.startswith(project_root):
+            del sys.modules[module_name]
+
     sys.settrace(_tracer)
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as handle:

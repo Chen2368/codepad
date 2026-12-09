@@ -84,6 +84,23 @@ void main() {
       }
     });
 
+    test('Python 示例演示跨文件 import（util.py + multi.py）', () {
+      final Project project = pythonProject();
+      final Map<String, SourceFile> files = <String, SourceFile>{
+        for (final SourceFile file in project.files) file.path: file,
+      };
+
+      expect(files.keys, containsAll(<String>['util.py', 'multi.py']));
+      final String multi = files['multi.py']!.content;
+      expect(multi, contains('import util'));
+      expect(multi, contains('from util import'));
+      expect(multi, contains('as u'));
+
+      final String util = files['util.py']!.content;
+      expect(util, contains('def average('));
+      expect(util, contains('__name__ == "__main__"'));
+    });
+
     test('Python 示例都不含 C 的痕迹（#include / printf）', () {
       for (final SourceFile file in pythonProject().files) {
         expect(file.path.endsWith('.py'), isTrue);
