@@ -471,6 +471,7 @@ class _EditorPageState extends State<EditorPage> {
             controller: _controller.controllerFor(active),
             fontSize: widget.settings.editorFontSize,
             showLineNumbers: widget.settings.showLineNumbers,
+            files: () => _controller.project.files,
             onChanged: (String value) => _controller.updateContent(active.path, value),
             onZoom: widget.settings.setEditorFontSize,
           ),

@@ -1,5 +1,6 @@
 import 'completion.dart';
 import '../../data/models/program_language.dart';
+import '../../data/models/source_file.dart';
 
 /// 从**当前文件**里抽出名字（函数、类、变量、结构体、宏），做成补全候选。
 ///
@@ -15,13 +16,43 @@ List<CompletionItem> localCompletions(String text, ProgramLanguage? language) {
   return const <CompletionItem>[];
 }
 
+/// 从工程的**所有源文件**里抽名字，做成「工程」补全候选。
+///
+/// 用它可以补到别的文件里定义过的 `average(...)` —— 平板上写多文件工程时，
+/// 不用来回切文件去确认名字。同名的只留第一个（当前文件由调用方排在前面）。
+List<CompletionItem> projectLocalCompletions(
+  List<SourceFile> files,
+  ProgramLanguage? language, {
+  String? activePath,
+}) {
+  final Map<String, CompletionItem> found = <String, CompletionItem>{};
+  for (final SourceFile file in files) {
+    if (file.path == activePath) {
+      continue;
+    }
+    final ProgramLanguage? fileLanguage = file.language ?? language;
+    for (final CompletionItem item
+        in localCompletions(file.content, fileLanguage)) {
+      if (found.containsKey(item.label)) {
+        continue;
+      }
+      found[item.label] = CompletionItem(
+        label: item.label,
+        insert: item.insert,
+        detail: '工程',
+      );
+    }
+  }
+  return found.values.toList();
+}
+
 final RegExp _defRe =
     RegExp(r'^(\s*)(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)');
 final RegExp _classRe = RegExp(r'^(\s*)class\s+([A-Za-z_][A-Za-z0-9_]*)');
-final RegExp _assignRe = RegExp(r'^(\s*)([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)');
-final RegExp _forRe = RegExp(
-  r'^(\s*)for\s+([A-Za-z_][A-Za-z0-9_]*)\s+in\s',
-);
+final RegExp _assignRe =
+    RegExp(r'^(\s*)([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)');
+final RegExp _forRe =
+    RegExp(r'^(\s*)for\s+([A-Za-z_][A-Za-z0-9_]*)\s+in\s');
 
 List<CompletionItem> _pythonLocals(String text) {
   final Map<String, CompletionItem> found = <String, CompletionItem>{};

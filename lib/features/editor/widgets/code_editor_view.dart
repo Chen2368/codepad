@@ -8,6 +8,7 @@ import '../../../core/text/completion.dart';
 import '../../../core/text/indent_selection.dart';
 import '../../../core/text/local_symbols.dart';
 import '../../../data/models/program_language.dart';
+import '../../../data/models/source_file.dart';
 import '../highlight/highlighting_controller.dart';
 import '../../../core/theme/app_theme.dart';
 import 'completion_strip.dart';
@@ -26,12 +27,16 @@ class CodeEditorView extends StatefulWidget {
     this.onChanged,
     this.onZoom,
     this.showCompletions = true,
+    this.files,
   });
 
   final TextEditingController controller;
   final double fontSize;
   final bool showLineNumbers;
   final ValueChanged<String>? onChanged;
+
+  /// 工程里所有源文件（跨文件补全用）；不给则只补当前文件。
+  final ValueGetter<List<SourceFile>>? files;
 
   /// 双指缩放时回调新的字号（由页面写回设置）。
   final ValueChanged<double>? onZoom;
@@ -131,11 +136,18 @@ class _CodeEditorViewState extends State<CodeEditorView> {
         ? (widget.controller as HighlightingTextEditingController).language
         : null;
     final String text = widget.controller.text;
+    final List<CompletionItem> locals = <CompletionItem>[
+      ...localCompletions(text, language),
+    ];
+    final ValueGetter<List<SourceFile>>? filesProvider = widget.files;
+    if (filesProvider != null) {
+      locals.addAll(projectLocalCompletions(filesProvider(), language));
+    }
     return suggestCompletions(
       text,
       widget.controller.selection.baseOffset,
       catalog: catalogFor(language?.name),
-      locals: localCompletions(text, language),
+      locals: locals,
     );
   }
 

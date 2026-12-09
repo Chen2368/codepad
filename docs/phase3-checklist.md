@@ -1761,3 +1761,25 @@ Flutter 全量 249 → **258**，`flutter analyze` 无问题。
 
 验证：`test/local_symbols_test.dart` 7 个用例 + `test/completion_test.dart` 新增 1 个（locals 优先、同名去重），
 Flutter 全量 316 → **324**，`flutter analyze` 无问题。
+
+---
+
+## 第三十八节：1.18.0，补全能跨文件
+
+问题：1.17.0 只抽当前文件的名字。多文件工程里 `main.py` 要用 `util.py` 的 `average`，
+补全条里还是没有 —— 还是得切文件确认拼写。
+
+做法：
+- `local_symbols.dart` 新增 `projectLocalCompletions(List<SourceFile> files, ProgramLanguage? language)`：
+  对每个文件按它自己的语言（`file.language ?? 工程语言`）跑 `localCompletions`，跨文件按 label 去重，
+  命中项 detail 标「工程」。
+- `CodeEditorView` 增加 `ValueGetter<List<SourceFile>>? files`，`_suggestions()` 里
+  `[...currentFileLocals, ...projectLocals]` 一起交给 `suggestCompletions` —— 当前文件的名字仍排最前。
+- `EditorPage` 传入 `files: () => _controller.project.files`。
+- 顺手修掉：`_suggestions()` 以前不传 `catalog`，Python 文件拿的是 C 词表。
+
+已知取舍：跨文件每次补全都重扫一遍全部源文件（工程小，可接受）；不做跨文件依赖解析，
+同名符号只留第一个出现的。
+
+验证：`test/local_symbols_test.dart` 加 2 个用例（跨文件命中标「工程」、跨文件同名去重），
+Flutter 全量 324 → **326**，`flutter analyze` 无问题。

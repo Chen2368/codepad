@@ -1,5 +1,6 @@
 import 'package:codepad/core/text/local_symbols.dart';
 import 'package:codepad/data/models/program_language.dart';
+import 'package:codepad/data/models/source_file.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -98,5 +99,32 @@ void main() {
 
   test('未知语言返回空', () {
     expect(localCompletions('def f(): pass\n', null), isEmpty);
+  });
+
+  test('跨文件：别的文件里的函数也进补全条，标「工程」', () {
+    final files = <SourceFile>[
+      const SourceFile(path: 'util.py', content: 'def average(ls):\n    pass\n'),
+      const SourceFile(path: 'main.py', content: 'def main():\n    pass\n'),
+    ];
+    final items = projectLocalCompletions(files, ProgramLanguage.python);
+    final labels = items.map((e) => e.label).toSet();
+    expect(labels.contains('average'), isTrue);
+    expect(labels.contains('main'), isTrue);
+    final avg = items.firstWhere((e) => e.label == 'average');
+    expect(avg.detail, '工程');
+    expect(avg.insert, 'average()');
+  });
+
+  test('跨文件：同名只留一次', () {
+    final files = <SourceFile>[
+      const SourceFile(path: 'a.py', content: 'def dup():\n    pass\n'),
+      const SourceFile(path: 'b.py', content: 'def dup():\n    pass\n'),
+    ];
+    expect(
+      projectLocalCompletions(files, ProgramLanguage.python)
+          .where((e) => e.label == 'dup')
+          .length,
+      1,
+    );
   });
 }
