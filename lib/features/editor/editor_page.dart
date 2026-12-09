@@ -122,6 +122,14 @@ class _EditorPageState extends State<EditorPage> {
             _controller.redo,
         const SingleActivator(LogicalKeyboardKey.slash, control: true):
             _controller.toggleCommentLines,
+        const SingleActivator(LogicalKeyboardKey.keyD, control: true):
+            _controller.duplicateLine,
+        const SingleActivator(LogicalKeyboardKey.keyK,
+            control: true, shift: true): _controller.deleteLine,
+        const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true):
+            _controller.moveLineUp,
+        const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true):
+            _controller.moveLineDown,
       },
       child: Focus(autofocus: true, child: child),
     );
@@ -421,6 +429,10 @@ class _EditorPageState extends State<EditorPage> {
           }),
           outlineVisible: _outlineOpen,
           onToggleComment: () => setState(_controller.toggleCommentLines),
+          onDuplicateLine: () => setState(_controller.duplicateLine),
+          onDeleteLine: () => setState(_controller.deleteLine),
+          onMoveLineUp: () => setState(_controller.moveLineUp),
+          onMoveLineDown: () => setState(_controller.moveLineDown),
           onOpenFileTree: narrow
               ? () => _scaffoldKey.currentState?.openDrawer()
               : null,

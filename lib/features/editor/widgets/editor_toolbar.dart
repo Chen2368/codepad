@@ -24,6 +24,10 @@ class EditorToolbar extends StatelessWidget {
     this.onToggleOutline,
     this.outlineVisible = false,
     this.onToggleComment,
+    this.onDuplicateLine,
+    this.onDeleteLine,
+    this.onMoveLineUp,
+    this.onMoveLineDown,
     this.onOpenFileTree,
   });
 
@@ -55,6 +59,12 @@ class EditorToolbar extends StatelessWidget {
 
   /// 注释 / 取消注释选中行（快捷键 Ctrl+/）。
   final VoidCallback? onToggleComment;
+
+  /// 行操作：复制行、删除行、上移行、下移行。
+  final VoidCallback? onDuplicateLine;
+  final VoidCallback? onDeleteLine;
+  final VoidCallback? onMoveLineUp;
+  final VoidCallback? onMoveLineDown;
 
   /// 窄屏时显示“文件树”按钮（打开抽屉）；宽屏下常驻文件树，传 null 即可隐藏。
   final VoidCallback? onOpenFileTree;
@@ -200,6 +210,53 @@ class EditorToolbar extends StatelessWidget {
                   size: 20,
                   color: palette.textMuted,
                 ),
+              ),
+            if (onDuplicateLine != null ||
+                onDeleteLine != null ||
+                onMoveLineUp != null ||
+                onMoveLineDown != null)
+              PopupMenuButton<String>(
+                tooltip: '行操作',
+                padding: EdgeInsets.zero,
+                icon: Icon(
+                  Icons.more_vert,
+                  size: 19,
+                  color: palette.textMuted,
+                ),
+                onSelected: (String action) {
+                  switch (action) {
+                    case 'duplicate':
+                      onDuplicateLine?.call();
+                      break;
+                    case 'delete':
+                      onDeleteLine?.call();
+                      break;
+                    case 'up':
+                      onMoveLineUp?.call();
+                      break;
+                    case 'down':
+                      onMoveLineDown?.call();
+                      break;
+                  }
+                },
+                itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+                  const PopupMenuItem<String>(
+                    value: 'duplicate',
+                    child: Text('复制行（Ctrl+D）'),
+                  ),
+                  const PopupMenuItem<String>(
+                    value: 'delete',
+                    child: Text('删除行（Ctrl+Shift+K）'),
+                  ),
+                  const PopupMenuItem<String>(
+                    value: 'up',
+                    child: Text('上移行（Alt+↑）'),
+                  ),
+                  const PopupMenuItem<String>(
+                    value: 'down',
+                    child: Text('下移行（Alt+↓）'),
+                  ),
+                ],
               ),
             IconButton(
               tooltip: consoleVisible ? '收起控制台' : '展开控制台',

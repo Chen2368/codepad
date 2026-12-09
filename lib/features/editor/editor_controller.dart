@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../../core/text/line_offsets.dart';
+import '../../core/text/line_ops.dart';
 import '../../core/text/toggle_comment.dart';
 import '../../data/models/console_message.dart';
 import '../../data/models/program_language.dart';
@@ -519,6 +520,35 @@ class EditorController extends ChangeNotifier {
       controller.value,
       prefix: commentPrefixFor(file.language),
     );
+    if (next.text == controller.value.text &&
+        next.selection == controller.value.selection) {
+      return;
+    }
+    controller.value = next;
+    updateContent(file.path, next.text);
+  }
+
+  /// 复制当前选区覆盖的行（Ctrl+D）。没有选区就复制光标那一行。
+  void duplicateLine() => _applyLineOp(duplicateLines);
+
+  /// 删除当前选区覆盖的行（Ctrl+Shift+K）。没有选区就删光标那一行。
+  void deleteLine() => _applyLineOp(deleteLines);
+
+  /// 选区覆盖的行整体上移一行（Alt+↑）。
+  void moveLineUp() => _applyLineOp(moveLinesUp);
+
+  /// 选区覆盖的行整体下移一行（Alt+↓）。
+  void moveLineDown() => _applyLineOp(moveLinesDown);
+
+  void _applyLineOp(
+    TextEditingValue Function(TextEditingValue value) op,
+  ) {
+    if (_tabs.isEmpty) {
+      return;
+    }
+    final SourceFile file = activeFile;
+    final TextEditingController controller = controllerFor(file);
+    final TextEditingValue next = op(controller.value);
     if (next.text == controller.value.text &&
         next.selection == controller.value.selection) {
       return;

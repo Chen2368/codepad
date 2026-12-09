@@ -1694,3 +1694,27 @@ Flutter 全量 249 → **258**，`flutter analyze` 无问题。
 缩进保留、空白行不动、混合状态、光标行、撤销后恢复原样），
 `test/toggle_comment_controller_test.dart` 4 个控制器用例（内容同步、两次切换、
 光标行、撤销），Flutter 全量 276 → **289**，`flutter analyze` 无问题。
+
+## 第三十五节：1.15.0，行内复制 / 删除 / 上下移
+
+上一篇（1.13.0）解决"整块缩进"，1.14.0 解决"整块注释"。这一节解决"整块行操作的移动"。
+
+做法：
+- 纯函数 `lib/core/text/line_ops.dart`：
+  - `lineBlockOf(text, selection)`：选区覆盖的整行范围；选区停在下一行行首时不含那一行。
+  - `duplicateLines(value)`：复制选区覆盖的文本块，在原文后插入，光标跟到副本。
+  - `deleteLines(value)`：删除选区覆盖的文本块（含换行），光标移到块首。
+  - `moveLinesUp(value)` / `moveLinesDown(value)`：整块上下移一行，到文件头/尾就不动。
+- `EditorController` 四个方法：`duplicateLine()` / `deleteLine()` / `moveLineUp()` / `moveLineDown()`。
+  内部统一走 `_applyLineOp`（读当前文件 → 取文本控制器 → 应用变换 → 写回 → `updateContent`）。
+- 工具栏新增"行操作"菜单（`Icons.more_vert`）：复制行、删除行、上移行、下移行。
+- 快捷键：`Ctrl+D` 复制、`Ctrl+Shift+K` 删除、`Alt+↑` 上移、`Alt+↓` 下移。
+
+已知取舍：
+- 复制行只支持当前行或选区覆盖的整块，不做"复制到指定行"。
+- 上下移只能一次移一行，不支持多行跨距移动。
+- 删除行不保留被删内容到剪贴板。
+
+验证：`test/line_ops_test.dart` 15 个纯函数用例、
+`test/line_ops_controller_test.dart` 2 个控制器用例，Flutter 全量 289 → **306**，
+`flutter analyze` 无问题。
