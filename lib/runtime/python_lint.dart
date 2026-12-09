@@ -172,3 +172,102 @@ class PythonImportLint {
 
   static int _indexOfTriple(String text, String quote) => text.indexOf(quote);
 }
+
+/// 运行前体检：代码里混进了中文全角标点。
+///
+/// 平板上用中文输入法时，`print（"hi"）` 里的括号常常是 `（）`，
+/// Python 会抛 `SyntaxError: invalid character '（' (U+FF08)`——初学者很难看懂。
+/// 这里在运行前把它们逐个揪出来，并告诉用户「换成半角」。
+///
+/// 只在**字符串和注释之外**检查：中文注释、`print("你好，世界")` 都不该误报。
+class PythonPunctLint {
+  const PythonPunctLint._();
+
+  /// 全角标点 → 对应的半角写法（`　` 是表意空格，换成普通空格）。
+  static const Map<String, String> fullWidthPunctuation = <String, String>{
+    '（': '(', '）': ')', '［': '[', '］': ']', '｛': '{', '｝': '}',
+    '，': ',', '：': ':', '；': ';', '。': '.', '！': '!', '？': '?',
+    '＝': '=', '＋': '+', '－': '-', '＊': '*', '／': '/', '＜': '<',
+    '＞': '>', '％': '%', '＆': '&', '｜': '|', '＠': '@', '＃': '#',
+    '＄': r'$', '＾': '^', '～': '~', '＼': r'\', '　': ' ',
+    '＂': '"', '＇': "'", '｀': '`',
+  };
+
+  /// 扫描源码，返回最多 [limit] 条「这里用了全角标点」的诊断。
+  static List<CompileDiagnostic> check(
+    String source, {
+    required String file,
+    int limit = 3,
+  }) {
+    final List<CompileDiagnostic> findings = <CompileDiagnostic>[];
+    final List<String> lines = source.split('\n');
+    String? quote; // 当前所在的字符串：'  "  '''  """
+
+    for (int i = 0; i < lines.length; i++) {
+      final String line = lines[i];
+      int j = 0;
+      while (j < line.length) {
+        if (quote == null) {
+          if (line[j] == '#') {
+            break; // 注释到行尾，不检查
+          }
+          final String three =
+              j + 3 <= line.length ? line.substring(j, j + 3) : '';
+          if (three == "'''" || three == '"""') {
+            quote = three;
+            j += 3;
+            continue;
+          }
+          final String ch = line[j];
+          if (ch == '"' || ch == "'") {
+            quote = ch;
+            j++;
+            continue;
+          }
+          final String? ascii = fullWidthPunctuation[ch];
+          if (ascii != null) {
+            findings.add(CompileDiagnostic(
+              severity: DiagnosticSeverity.error,
+              message: '这里用了中文标点「$ch」，Python 只认半角写法，'
+                  '运行会报 invalid character。',
+              file: file,
+              line: i + 1,
+              hint: '把「$ch」改成半角的 $ascii'
+                  '（输入法切到英文/半角再输入）。',
+            ));
+            if (findings.length >= limit) {
+              return findings;
+            }
+          }
+          j++;
+          continue;
+        }
+
+        // 字符串内部：只找闭合引号，顺带跳过转义
+        if (line[j] == r'\') {
+          j += 2;
+          continue;
+        }
+        if (quote.length == 3) {
+          if (j + 3 <= line.length && line.substring(j, j + 3) == quote) {
+            quote = null;
+            j += 3;
+            continue;
+          }
+          j++;
+          continue;
+        }
+        if (line[j] == quote) {
+          quote = null;
+        }
+        j++;
+      }
+
+      // 单引号字符串不能跨行，没闭合就当作行尾结束，避免后面整片误报
+      if (quote != null && quote.length == 1) {
+        quote = null;
+      }
+    }
+    return findings;
+  }
+}

@@ -1451,3 +1451,36 @@ Dart 侧再加一个测试：`class.py` / `errors.py` / `funcs.py` 都在、除 
 
 验证：`python-runner-test.py` 13 个用例全过（7 个模板逐个跑），
 Flutter 测试 227 → **228**，`flutter analyze` 无问题。
+
+### 1.7.0：中文输入法的全角标点，运行前就揪出来
+
+平板上用拼音输入法写 Python，最常见的翻车不是算法，是标点：
+`print（"hi"）` 里的括号是全角 `（）`，Python 直接
+
+```
+SyntaxError: invalid character '（' (U+FF08)
+```
+
+初学者看到这行基本不知道怎么办（而且光标位置常常指在别处）。C 那边原本就有
+`SourceLint` 扫全角字符，Python 之前没有 —— 现在补上 `PythonPunctLint`
+（`lib/runtime/python_lint.dart`）。
+
+难点是**不能误报**：我们的示例全是中文注释和 `print("你好，世界")`，
+直接「见到全角就报」会一片红。所以写了个小状态机，逐字符走：
+
+- `#` 之后到行尾一律不查（注释）；
+- 单/双/三引号字符串内的字符不查，四种引号都能正确进出；反斜杠转义会连跳两个字符，
+  所以 `"他说\\"你好（世界）\\""` 不会被误判成字符串结束；
+- 单引号字符串不能跨行，行尾没闭合就重置状态 —— 否则少一个引号会让**后面整片**
+  代码被当成字符串、该报的全漏掉；
+- 命中后给 `severity: error` + `file` + `line`，控制台可点跳行，`hint` 直接写
+  「把「（」改成半角的 (」；表意空格 `U+3000` 特殊提示「换成普通空格」；
+- `limit` 默认 3 条，`print（"a"，"b"，"c"，"d"）` 只报前 3 个。
+
+`editor_controller._lintBeforeRun` 里 Python 分支现在是两条体检合并：
+`PythonImportLint`（装不了的库）+ `PythonPunctLint`（中文标点）。
+
+验证：`test/python_punct_lint_test.dart` 10 个用例（半角零误报 / 全角括号行号 /
+中文注释不算 / 字符串不算 / 三引号整段不算 / 三引号结束后继续查 / 转义引号 /
+表意空格 / limit / 未闭合单引号不扩散）。Flutter 测试 228 → **238**，
+`flutter analyze` 无问题（顺手去掉两处多余的非空断言）。

@@ -538,8 +538,10 @@ class EditorController extends ChangeNotifier {
   /// 运行前体检：全角标点这类「编译器报错很难懂」的问题，提前说清楚。
   void _lintBeforeRun(SourceFile file) {
     if ((file.language ?? _project.language) == ProgramLanguage.python) {
-      for (final CompileDiagnostic finding
-          in PythonImportLint.check(file.content, file: file.path)) {
+      for (final CompileDiagnostic finding in <CompileDiagnostic>[
+        ...PythonImportLint.check(file.content, file: file.path),
+        ...PythonPunctLint.check(file.content, file: file.path),
+      ]) {
         _console.add(ConsoleMessage(
           text: '⚠ ${finding.message}',
           level: ConsoleLevel.hint,
