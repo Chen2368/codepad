@@ -24,6 +24,10 @@ class MainActivity : FlutterActivity() {
 
         installCrashHandler()
 
+        // 升级后强制刷新 Chaquopy 解包缓存：不刷新的话，设备上可能还在用
+        // 上一个版本解出来的 Python 代码（表现为报错行号指向旧文件、改了却没效果）。
+        dropChaquopyCacheOnUpgrade()
+
         // Chaquopy 必须先 start：FlutterActivity 不是 PyApplication，否则 Chaquopy
         // 退回 GenericPlatform 并抛「Cannot use GenericPlatform on Android」，
         // Python 就完全跑不起来（C 走 tcc 子进程，不受影响，所以只有 Python 挂）。
@@ -71,6 +75,32 @@ class MainActivity : FlutterActivity() {
                 Log.e("CodePadCrash", "写崩溃日志失败", error)
             }
             previous?.uncaughtException(thread, throwable)
+        }
+    }
+
+    /**
+     * 版本号变了就删掉 Chaquopy 的解包目录，逼它下次启动重新从 APK 里解。
+     *
+     * Chaquopy 把标准库与 `app.imy` 解到 `filesDir/chaquopy/`。正常升级时它会
+     * 自己判断，但真机上出现过「APK 换了、解出来的还是旧 Python 代码」的情况：
+     * 报错行号一直指向旧文件，改代码看不出任何效果。这里用版本号做一次保险。
+     */
+    private fun dropChaquopyCacheOnUpgrade() {
+        try {
+            val current = packageManager.getPackageInfo(packageName, 0).versionCode
+            val prefs = getSharedPreferences("codepad", MODE_PRIVATE)
+            val last = prefs.getInt("chaquopyVersionCode", -1)
+            if (last == current) {
+                return
+            }
+            val dir = File(filesDir, "chaquopy")
+            if (dir.exists()) {
+                dir.deleteRecursively()
+            }
+            prefs.edit().putInt("chaquopyVersionCode", current).apply()
+            Diag.append(this, "chaquopy-cache-dropped", "from=$last to=$current")
+        } catch (error: Throwable) {
+            Log.w("CodePad", "清理 Chaquopy 缓存失败", error)
         }
     }
 

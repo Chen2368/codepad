@@ -17,6 +17,13 @@ import traceback
 # 停止标志：Kotlin 侧通过 stop() 置位
 _STOP = {"value": False}
 
+# 运行器版本：自检里会读它，用来确认设备上跑的是哪一份 runner
+# （升级后这里还是旧值，就说明 APK 里的 app.imy 没被换掉）
+RUNNER_VERSION = "1.19.3"
+
+# Kotlin 侧把 argv 拼成一整串传过来，避免 java.util.ArrayList 的迭代坑
+ARGV_SEP = "\u001f"
+
 
 def stop():
     """请求停止（由 Kotlin 在工作线程外调用）。"""
@@ -24,14 +31,16 @@ def stop():
 
 
 def _to_str_list(value):
-    """把 Kotlin 传过来的 `java.util.ArrayList` 变成 Python 的字符串列表。
+    """把 Kotlin 传过来的参数变成 Python 的字符串列表。
 
-    Chaquopy 暴露的 java.util.ArrayList 只支持 `len()` 和 `[i]`，**不支持迭代**，
-    直接 `list(argv)` 会抛 `TypeError: 'ArrayList' object is not iterable`。
-    这里先试常规迭代，不行再退回按下标取。
+    现在的调用约定是**一整串**（用 `ARGV_SEP` 分隔），彻底绕开
+    `java.util.ArrayList` 不支持迭代的问题；同时保留旧的列表形态兜底，
+    先试常规迭代，不行再退回按下标取。
     """
     if value is None:
         return []
+    if isinstance(value, str):
+        return [part for part in value.split(ARGV_SEP) if part]
     try:
         return [str(item) for item in value]
     except TypeError:

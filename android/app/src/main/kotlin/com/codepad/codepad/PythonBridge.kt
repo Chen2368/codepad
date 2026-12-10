@@ -40,8 +40,18 @@ class PythonBridge(
         when (call.method) {
             "probe" -> {
                 try {
-                    val version = Python.getInstance().getModule("sys").get("version").toString()
-                    result.success(mapOf("available" to true, "version" to version))
+                    val py = Python.getInstance()
+                    val version = py.getModule("sys").get("version").toString()
+                    // 设备上跑的到底是哪一份 runner：旧 APK 里没有这个常量，
+                    // 自检里看到 "missing" 就是包没换掉（缓存/装错包），不是逻辑问题。
+                    val runner = try {
+                        py.getModule("codepad_runner").get("RUNNER_VERSION").toString()
+                    } catch (missing: Throwable) {
+                        "missing"
+                    }
+                    result.success(
+                        mapOf("available" to true, "version" to version, "runner" to runner),
+                    )
                 } catch (error: Throwable) {
                     result.success(
                         mapOf("available" to false, "error" to error.stackTraceToString()),
@@ -141,7 +151,10 @@ class PythonBridge(
                     out,
                     err,
                     reader,
-                    ArrayList(argv),
+                    // 参数拼成一整串（\u001f 分隔）：Chaquopy 的 java.util.ArrayList
+                    // 只支持 len()/下标，不支持迭代，直接传列表在真机上会抛
+                    // TypeError: 'ArrayList' object is not iterable
+                    argv.joinToString("\u001f"),
                     root ?: "",
                 )
                 exitCode = code.toInt()

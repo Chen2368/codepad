@@ -2,7 +2,7 @@
 
 面向平板（华为 HarmonyOS 4.x / Android）的**轻量级移动编程工具**：在平板上直接写、编译、运行 **C** 程序（C++ / Python 排后续阶段），替代装不上的 VS Code。
 
-当前状态：**Phase 3 完成并在真机验证通过（**1.19.2**，C 完整支持 + 闪退取证 + C + Python 双语言，报错可跳行、函数大纲可跳转、Tab 整块缩进、Ctrl+/ 一键注释、复制/删除/上下移行、括号引号自动配全、补全能跨文件、工程内查找：标准库 43/44 头、自检 7 项、链接失败自动补救、崩溃/内存/生命周期可追溯）** —— C 语言真编译真运行，编译错误可点击跳行、带中文提示，支持多 `.c` 文件与标准输入，内置一键编译器自检。
+当前状态：**Phase 3 完成并在真机验证通过（**1.19.3**，C 完整支持 + 闪退取证 + C + Python 双语言，报错可跳行、函数大纲可跳转、Tab 整块缩进、Ctrl+/ 一键注释、复制/删除/上下移行、括号引号自动配全、补全能跨文件、工程内查找：标准库 43/44 头、自检 7 项、链接失败自动补救、崩溃/内存/生命周期可追溯）** —— C 语言真编译真运行，编译错误可点击跳行、带中文提示，支持多 `.c` 文件与标准输入，内置一键编译器自检。
 `flutter analyze` 无问题、`flutter test` 331 个测试全绿、release APK 20.2 MB（仅 arm64）；C 标准库覆盖见 `scripts\c-coverage-test.ps1`（头文件 43/44、功能组 17/18、真实缺口 0），Python runner 另见 `scripts\python-runner-test.py`（19 个用例）。
 
 
@@ -48,6 +48,12 @@ un-begin/run-end，下次启动即可判断「上次是否死在运行 C 期间�
 > - **1.2.0（示例可验证 + 停止更干净）**：Python 入门工程新增 `input.py`（敲数字回车，演示 `input()` 与空行结束）与 `stats.py`（字典计数 / 列表推导 / f-string 对齐）；`_Reader` 读到 EOF 时先判断停止标志，用户点「停止」改为抛 `KeyboardInterrupt`，控制台只留一行 [已停止] 而不是一大段 `EOFError` traceback。`scripts\python-runner-test.py` 新增 `TemplateTest`，直接从 `template_catalog.dart` 抠出所有 Python 示例丢给真 Python 跑，断言退出码 0 / 有输出 / 无 stderr。新增 2 个 Dart 测试（共 201）。
 > - **1.3.0（Python 更懂你）**：报错提示从「按异常类型」细化到「按具体消息」—— `SyntaxError` 分清少冒号 / 括号没闭合 / 中文标点 / 字符串引号没闭合，`TypeError` 指出 `str(n)` 的写法，`NameError` / `KeyError` / `ModuleNotFoundError` 把具体名字、键、模块名带进提示（`_refineHint`，10 个新测试）；Python 里回车自动缩进改为认冒号（`if x:` / `for i in y:` / `def f():` 下一行自动缩进一级，`else:` / `elif` / `return` 等自动回退），`CodeIndentFormatter` 新增可配置 `blockSuffixes`，C 仍是 `{`（新增 3 个测试，共 214）。
 > - **1.4.0（整条调用栈都能跳）**：Python 的 traceback 现在不是只报最里面一行 —— `PythonDiagnosticParser.parseLineAll()` 会一次给出整条调用栈，问题面板里外层是「说明」、最里面是「错误」，**点哪一层就跳到哪一层**（`main() → main.py:12`）。标准库 / 运行时的帧自动过滤（`chaquopy`、`site-packages`、`python3.10/`），不会让你跳进看不懂的库文件。新增 5 个测试（共 219）。
+> - **1.19.3（查「改了没效果」）**：1.19.2 装完报错行号**还是** `codepad_runner.py:110`，
+> 而 1.19.2 在文件开头加了 28 行、110 行早就不是 `sys.argv` 了 —— 说明设备上跑的是旧代码。
+> 三件事一起修：① `probe` 现在返回 `codepad_runner.RUNNER_VERSION`，自检里直接显示
+> `runner=1.19.3 py=3.10.x`，包没换掉会显示 `missing`；② `MainActivity` 发现 versionCode
+> 变了就删掉 `filesDir/chaquopy/`，逼 Chaquopy 重新解包；③ argv 不再传 `java.util.ArrayList`，
+> 改成 `\u001f` 分隔的一整串，从根上绕开「不可迭代」。
 > - **1.19.2（修 Python 传参）**：1.19.1 让解释器起来了，紧接着暴露第二个坑 ——
 > `codepad_runner.py:110` 的 `sys.argv = [path] + list(argv or [])`，而 Kotlin 传来的是
 > `java.util.ArrayList`，Chaquopy 暴露的对象**只有 `len()` 和下标、不支持迭代**，于是每次运行都抛
@@ -104,19 +110,19 @@ un-begin/run-end，下次启动即可判断「上次是否死在运行 C 期间�
 
 [**⬇ 下载 CodePad（arm64）**](https://github.com/Chen2368/codepad/releases/latest)
 
-- `CodePad-1.19.2-release-arm64.apk` — 20.2 MB（21 208 523 字节），平板上直接安装（**仅 arm64**）
+- `CodePad-1.19.3-release-arm64.apk` — 20.2 MB（21 232 023 字节），平板上直接安装（**仅 arm64**）
 - 调试版需自行构建：`flutter build apk --debug --target-platform android-arm64`
 
 校验（release 包，即 GitHub Release 上那个文件）：
 
 ```
-sha256 00773c48d135d1b4e93e48326a9d7396631e196e05125460bef705c8ed99055b
+sha256 c1fa8b588b4216856146b91e754eaa7aff737bcac1f0b3a375c07a7147f41399
 ```
 
 包信息（`aapt2 dump badging` / `dump xmltree` 实测）：
 
 ```
-package: name='com.codepad.codepad' versionCode='51' versionName='1.19.2'
+package: name='com.codepad.codepad' versionCode='52' versionName='1.19.3'
 application-label:'CodePad'
 minSdkVersion:'24'   targetSdkVersion:'36'   compileSdkVersion='36'
 extractNativeLibs='true'

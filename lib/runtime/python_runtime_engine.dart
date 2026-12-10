@@ -137,6 +137,28 @@ class PythonRuntimeEngine implements RuntimeEngine {
     }
   }
 
+  /// 问一次原生侧：Python 是否可用、版本多少、**设备上跑的 runner 是哪一版**。
+  ///
+  /// 自检要用最后一项：升级后如果 runner 还是旧值（或 `missing`），说明
+  /// APK 里的 Python 代码没被换掉，问题在安装/缓存，而不是代码本身。
+  Future<Map<String, String>> probeRunner() async {
+    try {
+      final Map<Object?, Object?>? raw =
+          await _channel.invokeMapMethod<Object?, Object?>('probe');
+      if (raw == null) {
+        return const <String, String>{};
+      }
+      return <String, String>{
+        'available': (raw['available'] == true).toString(),
+        'version': (raw['version'] as String?) ?? '',
+        'runner': (raw['runner'] as String?) ?? '?',
+        'error': (raw['error'] as String?) ?? '',
+      };
+    } on Object catch (error) {
+      return <String, String>{'error': '$error'};
+    }
+  }
+
   @override
   Future<bool> writeInput(String text) async {
     try {

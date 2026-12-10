@@ -32,6 +32,12 @@ class PythonSelfCheck {
     final PythonRuntimeEngine runner =
         engine ?? PythonRuntimeEngine(workDir: workRoot);
 
+    // 先问原生侧要版本信息：Python 版本 + 设备上真正在跑的 runner 版本。
+    // 后者是判断「包有没有换掉」的唯一可靠信号。
+    final Map<String, String> probeInfo = await runner.probeRunner();
+    final String runnerTag =
+        'runner=${probeInfo['runner'] ?? '?'} py=${probeInfo['version'] ?? '?'}';
+
     try {
       final RunResult result = await runner.run(
         probe,
@@ -50,10 +56,10 @@ class PythonSelfCheck {
         passed: passed,
         output: output.isEmpty ? '（没有输出）' : output,
         note: passed
-            ? null
+            ? runnerTag
             : result.status == RunStatus.success
-                ? '脚本跑完了，但输出不是预期的 py=3.x 30'
-                : '退出码 ${result.exitCode}；${result.stderrText}',
+                ? '脚本跑完了，但输出不是预期的 py=3.x 30（$runnerTag）'
+                : '退出码 ${result.exitCode}；$runnerTag；${result.stderrText}',
       );
     } on Object catch (error) {
 
@@ -62,7 +68,7 @@ class PythonSelfCheck {
         description: 'Python 运行时（嵌入式 CPython）',
         passed: false,
         output: buffer.toString().trim(),
-        note: '运行失败：$error',
+        note: '运行失败：$error（$runnerTag）',
       );
     } finally {
       if (engine == null) {

@@ -1881,3 +1881,33 @@ versionCode 51 / versionName 1.19.2 / 仅 arm64-v8a（`app.imy` 内 `codepad_run
 
 CI 资产（Release v1.19.2 实际产物）：21 208 523 B，
 sha256 00773c48d135d1b4e93e48326a9d7396631e196e05125460bef705c8ed99055b。
+
+---
+
+## 第四十二节：1.19.3，「改了没效果」其实是旧代码在跑
+
+现象：1.19.2 装上后，自检的 Python 项报错行号仍是 `codepad_runner.py:110`。
+而 1.19.2 已在文件开头加了 `RUNNER_VERSION` / `ARGV_SEP` / `_to_str_list` 约 28 行，
+110 行早已是 `_Reader.read()` 里的 `return "".join(chunks)` —— 也就是说设备上跑的
+**还是 1.19.1 的 runner**，我的修改根本没被执行到（所以「修了也没效果」）。
+
+三处改动，都是为了让这种情况以后一眼可见、并且自愈：
+
+1. `codepad_runner.py`：新增 `RUNNER_VERSION = "1.19.3"`；`PythonBridge` 的 `probe` 分支
+   顺手读它（读不到就返回 `missing`），`PythonRuntimeEngine.probeRunner()` 把它透给 Dart，
+   `PythonSelfCheck` 把 `runner=… py=…` 写进自检的 note —— 成功失败都显示。
+   以后凡是「代码改了没效果」，先看这一行：`missing`／旧版本号 = 包没换掉。
+2. `MainActivity.dropChaquopyCacheOnUpgrade()`：用 `SharedPreferences("codepad")` 存
+   `chaquopyVersionCode`，与当前 `versionCode` 不一致就 `File(filesDir, "chaquopy").deleteRecursively()`，
+   让 Chaquopy 下次启动重新从 APK 解包（会在 diag 日志里留一条 `chaquopy-cache-dropped`）。
+3. 传参彻底绕开 ArrayList：`PythonBridge` 传 `argv.joinToString("\u001f")`，
+   Python 侧 `_to_str_list()` 遇到 `str` 就 `split(ARGV_SEP)`；列表形态仍保留兜底。
+
+验证：`flutter analyze` 无问题，`flutter test` 331 全绿；本地 APK 里解出 `app.imy`，
+`codepad_runner.py` 6 609 B，确认含 `RUNNER_VERSION` 与 `ARGV_SEP`。
+
+APK：21 232 023 B，sha256 c1fa8b588b4216856146b91e754eaa7aff737bcac1f0b3a375c07a7147f41399，
+versionCode 52 / versionName 1.19.3 / 仅 arm64-v8a。
+
+教训：**报错行号是最便宜的证据**。加行号会变、改代码行号会挪，所以「行号一模一样」
+几乎可以直接判定「跑的不是你以为的那份代码」，比逐行 review diff 快得多。
