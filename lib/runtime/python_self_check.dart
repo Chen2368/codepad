@@ -35,8 +35,18 @@ class PythonSelfCheck {
     // 先问原生侧要版本信息：Python 版本 + 设备上真正在跑的 runner 版本。
     // 后者是判断「包有没有换掉」的唯一可靠信号。
     final Map<String, String> probeInfo = await runner.probeRunner();
-    final String runnerTag =
-        'runner=${probeInfo['runner'] ?? '?'} py=${probeInfo['version'] ?? '?'}';
+    final String runnerVersion = probeInfo['runner'] ?? '?';
+    final StringBuffer tagBuffer = StringBuffer(
+      'runner=$runnerVersion py=${probeInfo['version'] ?? '?'}',
+    );
+    if (runnerVersion != kExpectedRunnerVersion) {
+      tagBuffer.write(' 期望 $kExpectedRunnerVersion');
+    }
+    final String runnerFile = probeInfo['runnerFile'] ?? '';
+    if (runnerFile.isNotEmpty && runnerFile != '?') {
+      tagBuffer.write(' 文件 $runnerFile');
+    }
+    final String runnerTag = tagBuffer.toString();
 
     try {
       final RunResult result = await runner.run(

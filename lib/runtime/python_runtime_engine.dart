@@ -9,6 +9,12 @@ import '../data/models/run_result.dart';
 import '../data/models/source_file.dart';
 import 'runtime_engine.dart';
 
+/// 本 App 期望的 Python 运行器版本，必须与 `codepad_runner.RUNNER_VERSION` 一致。
+///
+/// 只用在自检里做对照：设备上读到的版本和这个不一样（或读不到），就说明
+/// APK 里的 Python 代码没被换掉 —— 这时候改代码、改逻辑都是白费力气。
+const String kExpectedRunnerVersion = '1.19.4';
+
 /// Python 运行时引擎：通过 `codepad/python` 通道调用 Chaquopy 嵌入的 CPython。
 ///
 /// 与 C 的差别：C 是**独立子进程**（段错误不会拖垮 App），Python 跑在
@@ -21,7 +27,18 @@ class PythonRuntimeEngine implements RuntimeEngine {
     required this.workDir,
     MethodChannel? channel,
   }) : _channel = channel ?? const MethodChannel('codepad/python') {
-    _channel.setMethodCallHandler(_handleNativeCall);
+    // 同名 MethodChannel 的处理函数是全局唯一的：后创建的实例会顶掉前一个。
+    // 自检里会临时 new 一个引擎，它 dispose 时若直接 setMethodCallHandler(null)，
+    // 编辑器那边的输出回调就被一起掐死了 —— 所以统一交给静态的「当前属主」。
+    _owner = this;
+    _channel.setMethodCallHandler(_dispatch);
+  }
+
+  /// 当前持有 `codepad/python` 通道回调的引擎实例。
+  static PythonRuntimeEngine? _owner;
+
+  static Future<dynamic> _dispatch(MethodCall call) async {
+    return _owner?._handleNativeCall(call);
   }
 
   final Directory workDir;
@@ -152,6 +169,7 @@ class PythonRuntimeEngine implements RuntimeEngine {
         'available': (raw['available'] == true).toString(),
         'version': (raw['version'] as String?) ?? '',
         'runner': (raw['runner'] as String?) ?? '?',
+        'runnerFile': (raw['runnerFile'] as String?) ?? '?',
         'error': (raw['error'] as String?) ?? '',
       };
     } on Object catch (error) {
@@ -191,7 +209,11 @@ class PythonRuntimeEngine implements RuntimeEngine {
   @override
   void dispose() {
     _onOutput = null;
-    _channel.setMethodCallHandler(null);
+    // 只有自己还是属主时才摘回调，别把另一个实例的流一起断掉
+    if (identical(_owner, this)) {
+      _owner = null;
+      _channel.setMethodCallHandler(null);
+    }
   }
 
   Future<dynamic> _handleNativeCall(MethodCall call) async {

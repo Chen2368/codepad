@@ -19,7 +19,26 @@ _STOP = {"value": False}
 
 # 运行器版本：自检里会读它，用来确认设备上跑的是哪一份 runner
 # （升级后这里还是旧值，就说明 APK 里的 app.imy 没被换掉）
-RUNNER_VERSION = "1.19.3"
+RUNNER_VERSION = "1.19.4"
+
+# 运行期错误：跨语言调用失败时记在这里，Kotlin 跑完会读走并回显，
+# 否则这类错误在 Python 侧被吞掉，界面上只看到「没有输出」。
+_LAST_ERROR = {"value": ""}
+
+
+def _note_error(text):
+    """记一条错误（保留第一条，后面的追加在换行后）。"""
+    if not text:
+        return
+    if _LAST_ERROR["value"]:
+        _LAST_ERROR["value"] = _LAST_ERROR["value"] + "\n" + text
+    else:
+        _LAST_ERROR["value"] = text
+
+
+def last_error():
+    """Kotlin 侧在 run() 结束后读取：空串表示运行期没出岔子。"""
+    return _LAST_ERROR["value"]
 
 # Kotlin 侧把 argv 拼成一整串传过来，避免 java.util.ArrayList 的迭代坑
 ARGV_SEP = "\u001f"
@@ -59,22 +78,28 @@ def _to_str_list(value):
 
 
 class _Writer:
-    """把 write/flush 转发给 Kotlin 的回调对象。"""
+    """把 write/flush 交给一个 sink：正常是日志文件对象，退路是 Kotlin 回调对象。
 
-    def __init__(self, callback):
-        self._cb = callback
+    真机上发现「脚本 exit 0 但控制台一个字都没有」——Chaquopy 把 Java 回调对象
+    交给 Python 后，`self._cb.write(...)` 这条跨语言调用会静默失败（异常被吞掉），
+    所以现在优先写**文件**，由 Kotlin 侧 tail 文件再转发给界面。
+    """
+
+    def __init__(self, sink):
+        self._sink = sink
 
     def write(self, text):
-        if text:
-            try:
-                self._cb.write(str(text))
-            except Exception:
-                pass
+        if not text:
+            return 0
+        try:
+            self._sink.write(str(text))
+        except Exception as error:
+            _note_error("写输出失败：%r" % (error,))
         return len(text)
 
     def flush(self):
         try:
-            self._cb.flush()
+            self._sink.flush()
         except Exception:
             pass
 
@@ -132,15 +157,31 @@ def _tracer(frame, event, arg):
     return _tracer
 
 
-def run(path, out_cb, err_cb, read_line, argv, root=""):
-    """执行一个 .py 文件。返回退出码（0 正常，1 异常，130 被中断）。"""
+def run(path, out_cb, err_cb, read_line, argv, root="", log_path=""):
+    """执行一个 .py 文件。返回退出码（0 正常，1 异常，130 被中断）。
+
+    `log_path` 非空时，stdout/stderr 直接写这个文件（Kotlin 侧 tail 它再转发），
+    不走 Java 回调 —— 真机上 Java 回调对象从 Python 侧调用会静默失败。
+    """
     _STOP["value"] = False
+    _LAST_ERROR["value"] = ""
+
+    log_handle = None
+    if log_path:
+        try:
+            log_handle = open(log_path, "w", encoding="utf-8", buffering=1)
+        except Exception as error:
+            _note_error("无法创建输出文件 %s：%r" % (log_path, error))
 
     old_stdout, old_stderr, old_stdin = sys.stdout, sys.stderr, sys.stdin
     old_argv, old_trace = sys.argv, sys.gettrace()
 
-    sys.stdout = _Writer(out_cb)
-    sys.stderr = _Writer(err_cb)
+    if log_handle is not None:
+        sys.stdout = _Writer(log_handle)
+        sys.stderr = _Writer(log_handle)
+    else:
+        sys.stdout = _Writer(out_cb)
+        sys.stderr = _Writer(err_cb)
     sys.stdin = _Reader(read_line)
     sys.argv = [str(path)] + _to_str_list(argv)
 
@@ -196,6 +237,7 @@ def run(path, out_cb, err_cb, read_line, argv, root=""):
         sys.stderr.write("\n[已停止]\n")
         exit_code = 130
     except BaseException:
+        _note_error(traceback.format_exc())
         traceback.print_exc()
         exit_code = 1
     finally:
@@ -205,5 +247,11 @@ def run(path, out_cb, err_cb, read_line, argv, root=""):
         for added in added_paths:
             if added in sys.path:
                 sys.path.remove(added)
+        if log_handle is not None:
+            try:
+                log_handle.flush()
+                log_handle.close()
+            except Exception as error:
+                _note_error("关闭输出文件失败：%r" % (error,))
 
     return exit_code

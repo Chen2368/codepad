@@ -100,6 +100,39 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(out, "42\n")
 
+    def test_output_goes_to_log_file_when_given(self) -> None:
+        """真机上 Java 回调对象从 Python 调不动，输出必须能落到文件里。"""
+        log_path = os.path.join(self.tmp, "run.log")
+        path = self.write_script("print('文件输出')\nprint(6 * 7)\n")
+        out, err = FakeOut(), FakeOut()
+        code = codepad_runner.run(
+            path, out, err, FakeIn([None]), [], "", log_path
+        )
+        self.assertEqual(code, 0)
+        with io.open(log_path, "r", encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), "文件输出\n42\n")
+        # 有文件时不再走回调（避免真机上那条静默失败的跨语言调用）
+        self.assertEqual(out.text(), "")
+        self.assertEqual(err.text(), "")
+
+    def test_last_error_is_reset_between_runs(self) -> None:
+        """last_error 必须每次 run 清空，否则一次故障会被反复回显。"""
+        log_path = os.path.join(self.tmp, "err.log")
+        path = self.write_script("raise ValueError('boom')\n")
+        codepad_runner.run(path, FakeOut(), FakeOut(), FakeIn([None]), [], "", log_path)
+        first = codepad_runner.last_error()
+        self.assertIn("ValueError", first)
+        codepad_runner.run(
+            self.write_script("print('ok')\n", "ok.py"),
+            FakeOut(),
+            FakeOut(),
+            FakeIn([None]),
+            [],
+            "",
+            log_path,
+        )
+        self.assertEqual(codepad_runner.last_error(), "")
+
     def test_input_eof_surfaces_eoferror(self) -> None:
         code, _, err = self.run_script("v = input('num? ')\nprint(v)\n", stdin=[None])
         self.assertEqual(code, 1)

@@ -7,6 +7,7 @@ import com.chaquo.python.Python
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -44,13 +45,30 @@ class PythonBridge(
                     val version = py.getModule("sys").get("version").toString()
                     // 设备上跑的到底是哪一份 runner：旧 APK 里没有这个常量，
                     // 自检里看到 "missing" 就是包没换掉（缓存/装错包），不是逻辑问题。
+                    // __file__ 则告诉我们它是从 APK 资产读的、还是从 filesDir 里
+                    // 解出来的旧副本读的 —— 后者是「升级后行为没变」的典型原因。
+                    val runnerModule = try {
+                        py.getModule("codepad_runner")
+                    } catch (missing: Throwable) {
+                        null
+                    }
                     val runner = try {
-                        py.getModule("codepad_runner").get("RUNNER_VERSION").toString()
+                        runnerModule?.get("RUNNER_VERSION")?.toString() ?: "missing"
                     } catch (missing: Throwable) {
                         "missing"
                     }
+                    val runnerFile = try {
+                        runnerModule?.get("__file__")?.toString() ?: "?"
+                    } catch (missing: Throwable) {
+                        "?"
+                    }
                     result.success(
-                        mapOf("available" to true, "version" to version, "runner" to runner),
+                        mapOf(
+                            "available" to true,
+                            "version" to version,
+                            "runner" to runner,
+                            "runnerFile" to runnerFile,
+                        ),
                     )
                 } catch (error: Throwable) {
                     result.success(
@@ -135,16 +153,24 @@ class PythonBridge(
         cancelled = false
         stdinQueue.clear()
 
+        // 输出走文件：Python 写、这里 tail，再由通道转给 Dart。
+        // 直接传 Java 回调对象的话，真机上 `cb.write(...)` 会静默失败，
+        // 界面上只看到「脚本跑完了但一个字都没有」。
+        val logFile = File(File(context.cacheDir, "run"), "python-${System.currentTimeMillis()}.log")
+        logFile.parentFile?.mkdirs()
+
         val started = System.currentTimeMillis()
         worker = Thread {
             var exitCode = 1
             var failure: String? = null
+            var tailer: Thread? = null
             try {
                 val py = Python.getInstance()
                 val runner = py.getModule("codepad_runner")
                 val out = PyWriter("stdout")
                 val err = PyWriter("stderr")
                 val reader = PyInput()
+                tailer = startOutputTailer(logFile)
                 val code = runner.callAttr(
                     "run",
                     file.absolutePath,
@@ -156,16 +182,35 @@ class PythonBridge(
                     // TypeError: 'ArrayList' object is not iterable
                     argv.joinToString("\u001f"),
                     root ?: "",
+                    logFile.absolutePath,
                 )
                 exitCode = code.toInt()
+                // 运行期（跨语言调用、文件写入）出的错都记在 last_error 里，
+                // 不读出来的话界面上只有「没有输出」，没法查。
+                val recorded = try {
+                    runner.callAttr("last_error").toString()
+                } catch (ignored: Throwable) {
+                    ""
+                }
+                if (recorded.isNotEmpty()) {
+                    failure = recorded
+                }
             } catch (error: Throwable) {
                 failure = error.stackTraceToString()
                 // Python 异常已在脚本里打印过 traceback，这里只兜底
                 main.post { channel.invokeMethod("onOutput", mapOf("stream" to "stderr", "text" to "$failure\n")) }
             } finally {
+                running = false
+                tailer?.let { thread ->
+                    thread.interrupt()
+                    try {
+                        thread.join(1500)
+                    } catch (ignored: InterruptedException) {
+                    }
+                }
+                logFile.delete()
                 val duration = System.currentTimeMillis() - started
                 val wasCancelled = cancelled
-                running = false
                 worker = null
                 main.post {
                     result.success(
@@ -179,6 +224,91 @@ class PythonBridge(
                 }
             }
         }.also { it.name = "codepad-python"; it.start() }
+    }
+
+    /**
+     * 盯着 Python 写的输出文件，把新增内容转发给 Dart。
+     *
+     * 用 `File.length()` + `RandomAccessFile` 的偏移轮询，60 ms 一轮；
+     * 解码时只往下发到最后一个换行，避免多字节汉字被切一半。
+     */
+    private fun startOutputTailer(logFile: File): Thread = Thread {
+        var position = 0L
+        var pending = ByteArray(0)
+        val buffer = ByteArray(8 * 1024)
+
+        fun emit(text: String) {
+            if (text.isEmpty()) {
+                return
+            }
+            main.post { channel.invokeMethod("onOutput", mapOf("stream" to "stdout", "text" to text)) }
+        }
+
+        fun decode(bytes: ByteArray, flushAll: Boolean): String {
+            val merged = ByteArray(pending.size + bytes.size)
+            System.arraycopy(pending, 0, merged, 0, pending.size)
+            System.arraycopy(bytes, 0, merged, pending.size, bytes.size)
+            if (flushAll) {
+                pending = ByteArray(0)
+                return String(merged, Charsets.UTF_8)
+            }
+            var cut = -1
+            for (index in merged.indices.reversed()) {
+                if (merged[index] == '\n'.code.toByte()) {
+                    cut = index + 1
+                    break
+                }
+            }
+            if (cut < 0) {
+                pending = merged
+                return ""
+            }
+            pending = merged.copyOfRange(cut, merged.size)
+            return String(merged, 0, cut, Charsets.UTF_8)
+        }
+
+        while (true) {
+            try {
+                if (logFile.length() > position) {
+                    RandomAccessFile(logFile, "r").use { handle ->
+                        handle.seek(position)
+                        val read = handle.read(buffer)
+                        if (read > 0) {
+                            position += read
+                            emit(decode(buffer.copyOf(read), flushAll = false))
+                        }
+                    }
+                }
+            } catch (ignored: Throwable) {
+                // 文件可能刚被删掉/还没建好，下一轮再看
+            }
+            if (Thread.currentThread().isInterrupted) {
+                break
+            }
+            try {
+                Thread.sleep(60)
+            } catch (ignored: InterruptedException) {
+                break
+            }
+        }
+        // 收尾：把剩下没换行的尾巴也发出去
+        try {
+            if (logFile.length() > position) {
+                RandomAccessFile(logFile, "r").use { handle ->
+                    handle.seek(position)
+                    val read = handle.read(buffer)
+                    if (read > 0) {
+                        position += read
+                        emit(decode(buffer.copyOf(read), flushAll = true))
+                    }
+                }
+            }
+            if (pending.isNotEmpty()) {
+                emit(String(pending, Charsets.UTF_8))
+                pending = ByteArray(0)
+            }
+        } catch (ignored: Throwable) {
+        }
     }
 
     /** 供 Python 调用：write/flush 转发到 Dart。 */
