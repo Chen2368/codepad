@@ -125,6 +125,33 @@ class StorageBridge(
                 }
             }
 
+            "installApk" -> {
+                // 自动更新的落地路径：APK 已经由 Dart 下到 cache/updates/ 下，
+                // 这里只负责把 file:// 换成 content://（Android 7+ 不允许直接传
+                // file:// 给安装器，会抛 FileUriExposedException）并交给系统安装器。
+                val path = call.argument<String>("path")
+                if (path.isNullOrBlank()) {
+                    result.error("no_path", "缺少 path", null)
+                    return
+                }
+                try {
+                    val file = File(path)
+                    if (!file.isFile) {
+                        result.error("not_found", "安装包不存在：$path", null)
+                        return
+                    }
+                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                        activity,
+                        "${activity.packageName}.fileprovider",
+                        file,
+                    )
+                    installPackage(uri)
+                    result.success(true)
+                } catch (error: Exception) {
+                    result.error("install_failed", error.message ?: error.toString(), null)
+                }
+            }
+
             "installFromUri" -> {
                 val text = call.argument<String>("uri")
                 if (text == null) {

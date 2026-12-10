@@ -1,6 +1,7 @@
 import 'package:codepad/core/settings/settings_controller.dart';
 import 'package:codepad/core/update/update_checker.dart';
 import 'package:codepad/core/update/update_info.dart';
+import 'package:codepad/core/update/update_service.dart';
 import 'package:codepad/features/settings/storage_update_section.dart';
 import 'package:codepad/runtime/storage_bridge.dart';
 import 'package:flutter/material.dart';
@@ -37,6 +38,31 @@ class _FakeBridge extends StorageBridge {
   Future<InstallResult?> pickAndInstallApk() async {
     installCalls++;
     return const InstallResult(cancelled: false);
+  }
+}
+
+/// 假的更新服务：不发网络请求，直接返回设定好的结果。
+class _StubUpdateService extends UpdateService {
+  _StubUpdateService._(this._result, this._error);
+
+  factory _StubUpdateService.error(String message) =>
+      _StubUpdateService._(null, message);
+
+  factory _StubUpdateService.update(UpdateInfo info) =>
+      _StubUpdateService._(info, null);
+
+  final UpdateInfo? _result;
+  final String? _error;
+
+  @override
+  Future<UpdateCheckResult> checkLatest({String manifestUrl = ''}) async {
+    if (_error != null) {
+      return UpdateCheckResult(
+        currentVersion: currentVersion,
+        error: _error,
+      );
+    }
+    return UpdateCheckResult(update: _result, currentVersion: currentVersion);
   }
 }
 
@@ -118,15 +144,20 @@ void main() {
       expect(find.text('检查更新'), findsOneWidget);
     });
 
-    testWidgets('未配置更新地址时，检查更新弹出说明并可转为本地安装',
-        (WidgetTester tester) async {
+    testWidgets('检查更新失败时弹出说明并可转为本地安装', (WidgetTester tester) async {
       final SettingsController settings = SettingsController();
       final _FakeBridge bridge = _FakeBridge();
+      final _StubUpdateService service =
+          _StubUpdateService.error('连不上 GitHub（检查网络或代理）');
 
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: StorageUpdateSection(settings: settings, bridge: bridge),
+            body: StorageUpdateSection(
+              settings: settings,
+              bridge: bridge,
+              service: service,
+            ),
           ),
         ),
       );
@@ -136,11 +167,47 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('检查更新失败'), findsOneWidget);
-      expect(find.textContaining('还没有配置更新地址'), findsOneWidget);
+      expect(find.textContaining('连不上 GitHub'), findsOneWidget);
 
       await tester.tap(find.widgetWithText(FilledButton, '从文件安装'));
       await tester.pumpAndSettle();
       expect(bridge.installCalls, 1);
+    });
+
+    testWidgets('发现新版本时给出一键「下载并安装」', (WidgetTester tester) async {
+      final SettingsController settings = SettingsController();
+      final _FakeBridge bridge = _FakeBridge();
+      final _StubUpdateService service = _StubUpdateService.update(
+        const UpdateInfo(
+          version: '9.9.9',
+          url: 'https://example.com/CodePad-9.9.9.apk',
+          notes: '自动更新来了',
+          size: 20 * 1024 * 1024,
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StorageUpdateSection(
+              settings: settings,
+              bridge: bridge,
+              service: service,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('检查更新'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('发现新版本 v9.9.9'), findsOneWidget);
+      expect(find.text('自动更新来了'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, '下载并安装'), findsOneWidget);
+
+      await tester.tap(find.text('以后再说'));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('保存更新地址会持久化到设置里', (WidgetTester tester) async {

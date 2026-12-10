@@ -1,14 +1,19 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/diagnostics/crash_logger.dart';
 import '../../core/settings/settings_controller.dart';
+import '../../core/update/update_checker.dart';
+import '../../core/update/update_service.dart';
 import '../../data/models/project.dart';
 import '../../data/models/source_file.dart';
 import '../../data/repositories/project_repository.dart';
 import '../editor/editor_page.dart';
 import '../settings/settings_page.dart';
 import '../templates/template_catalog.dart';
+import '../update/update_flow.dart';
 import '../../runtime/native_toolchain.dart';
 import '../../runtime/runtime_factory.dart';
 import '../../widgets/app_empty_state.dart';
@@ -40,6 +45,34 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   late Future<List<Project>> _projectsFuture = widget.projectRepository.loadAll();
+
+  /// 自动检查只做一次（切回首页不重复弹）。
+  bool _autoCheckRan = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _autoCheckUpdate());
+  }
+
+  /// 启动时静默查一次更新；有新版本才弹对话框，其它情况一句话都不说。
+  Future<void> _autoCheckUpdate() async {
+    if (_autoCheckRan || !widget.settings.autoCheckUpdate) {
+      return;
+    }
+    _autoCheckRan = true;
+    // 组件测试里不发真实网络请求（否则测试会等着 GitHub 回话）。
+    if (Platform.environment['FLUTTER_TEST'] == 'true') {
+      return;
+    }
+    final UpdateCheckResult result =
+        await UpdateService(currentVersion: AppConstants.version)
+            .checkLatest(manifestUrl: widget.settings.updateUrl);
+    if (!mounted || result.update == null) {
+      return;
+    }
+    await confirmUpdate(context, result.update!);
+  }
 
   void _reload() {
     setState(() {

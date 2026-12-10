@@ -40,6 +40,10 @@ class UpdateInfo {
     required this.version,
     required this.url,
     this.notes = '',
+    this.size = 0,
+    this.sha256 = '',
+    this.pageUrl = '',
+    this.assetName = '',
   });
 
   final String version;
@@ -47,6 +51,18 @@ class UpdateInfo {
   /// 新版本 APK 的下载地址（也可以是发布页）。
   final String url;
   final String notes;
+
+  /// APK 字节数（0 表示发布方没给，下载后就不做大小校验）。
+  final int size;
+
+  /// `sha256:xxxx` 形式的摘要（GitHub 的 digest 字段），空表示没有。
+  final String sha256;
+
+  /// 发布页地址（浏览器打开用）。
+  final String pageUrl;
+
+  /// APK 文件名（下载时落到本地用，空则用默认名）。
+  final String assetName;
 
   /// 解析 `{"version": "0.9.0", "url": "https://…", "notes": "…"}`。
   ///

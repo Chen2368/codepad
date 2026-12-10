@@ -74,6 +74,23 @@ class StorageBridge {
       return null;
     }
   }
+
+  /// 把已经下载到本地的 APK 交给系统安装器（自动更新用）。
+  ///
+  /// 返回 null 表示通道不可用（桌面测试），false 表示系统拒绝/出错。
+  Future<bool?> installApk(String path) async {
+    try {
+      final bool? ok = await _channel.invokeMethod<bool>(
+        'installApk',
+        <String, Object?>{'path': path},
+      );
+      return ok ?? false;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return false;
+    }
+  }
 }
 
 /// 导出结果。

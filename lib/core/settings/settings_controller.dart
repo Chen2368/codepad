@@ -34,7 +34,7 @@ class SettingsController extends ChangeNotifier {
   bool _showLineNumbers = true;
   bool _multiFileCompile = true;
   String _updateUrl = '';
-  bool _autoCheckUpdate = false;
+  bool _autoCheckUpdate = true;
   CStandard _cStandard = CStandard.c11;
   OptimizationLevel _cOptimization = OptimizationLevel.o2;
   bool _cWarnings = true;
@@ -55,7 +55,7 @@ class SettingsController extends ChangeNotifier {
   /// 更新清单地址（为空表示未配置，可用「从文件安装」）。
   String get updateUrl => _updateUrl;
 
-  /// 启动时是否自动检查更新（默认关，绝不打扰）。
+  /// 启动时是否自动检查更新（默认开：静默查 GitHub，只有新版本才提示）。
   bool get autoCheckUpdate => _autoCheckUpdate;
 
   /// 编译选项（C 标准 / 优化 / 警告）。

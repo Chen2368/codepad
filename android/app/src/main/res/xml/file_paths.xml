@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider 的可共享目录：自动更新下到 cache/updates/ 的 APK。 -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="updates" path="updates/"/>
+    <files-path name="files_updates" path="updates/"/>
+</paths>

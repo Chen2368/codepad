@@ -1956,3 +1956,45 @@ versionCode 53 / versionName 1.19.4 / 仅 arm64-v8a。
 教训：**「跑完没输出」要分段排除**。C 的输出正常就把 Kotlin→Dart 摘掉，剩下的只能是
 Python→Java；再用「写文件 + tail」把这条跨语言调用彻底绕开，比继续在 Chaquopy 的回调上猜原因快得多。
 另外，`except Exception: pass` 这种写法把病因藏了整整三个版本 —— 宁可记一条 `_LAST_ERROR`。
+
+---
+
+## 第四十四节：1.20.0，自动更新（查 GitHub → 下载 APK → 一键安装）
+
+需求原话：**「先弄一个自动更新的吧，自动获取安装包更新」** —— 不再让用户手填清单地址。
+
+链路：
+
+1. `lib/core/update/github_release.dart`：`parseGithubRelease(json)` 解析
+   `https://api.github.com/repos/Chen2368/codepad/releases/latest`，取 `tag_name` 去 `v`、
+   第一个 `.apk` 资产的 `browser_download_url` / `size` / `digest`；`draft` / `prerelease` 直接跳过；
+   `clipReleaseNotes()` 把 Release 说明里的表格、链接、`**` 压成几行短句（最多 6 行 / 240 字）。
+2. `lib/core/update/update_service.dart`：`checkLatest({manifestUrl})` —— 清单地址留空就走 GitHub，
+   填了才优先用清单（自建源留口子）；`download(info, destPath:, onProgress:, isCancelled:)`
+   边下边回进度，写完校验「字节数 == size」+ 前两字节是 `PK`，失败一律删半截文件并返回一句中文。
+3. `lib/features/update/update_flow.dart`：`confirmUpdate()` 弹「发现新版本」，
+   `runUpdateFlow()` 弹不可取消的进度对话框（显示 `已下载 x MB / y MB`、可取消）→ 下载 →
+   `StorageBridge.installApk(path)`。
+4. Kotlin `StorageBridge.installApk`：`FileProvider.getUriForFile(activity, "${packageName}.fileprovider", file)`
+   再 `ACTION_VIEW` + `application/vnd.android.package-archive`（Android 7+ 直接传 `file://` 会
+   `FileUriExposedException`，必须走 content://）；`res/xml/file_paths.xml` 暴露 `cache/updates/`。
+5. 入口：`HomePage.initState` 里 post-frame 静默查一次（`autoCheckUpdate` 默认改成 **true**，
+   有更新才弹、其它情况一句话不说）；设置页「检查更新」走同一条 `confirmUpdate`。
+
+顺带补的坑：
+- `AndroidManifest.xml` 之前**没有 `INTERNET` 权限**（release 包联网必失败），本次补上；
+- `StorageUpdateSection` 增加可注入的 `UpdateService`，组件测试不能再打真实网络。
+
+测试：`test/github_release_test.dart` 6 个（版本号/资产/草稿跳过/无 APK/非对象/说明压缩）、
+`test/update_service_test.dart` 6 个（本地 `HttpServer` 打桩：检查、已是最新、404、完整下载 + 进度、
+非 zip 拒收、取消删文件）、`test/update_test.dart` 改成注入桩服务（失败弹窗转本地安装、发现新版本一键装）。
+`flutter test` **344 全绿**，`flutter analyze` 无问题。
+
+APK：21 256 011 B，sha256 e5aba9e09a856629b25a5dd44585a2d688400583bcb6e6fc29992c15b6a690f7，
+versionCode 54 / versionName 1.20.0 / 仅 arm64-v8a；`dump badging` 确认
+`uses-permission: android.permission.INTERNET`，`dump xmltree` 确认
+`provider androidx.core.content.FileProvider authority="com.codepad.codepad.fileprovider"`。
+
+教训：**自动更新不是「下个文件」那么简单**。四个必须做对的点：权限（INTERNET）、
+URI（FileProvider，不能传 file://）、校验（大小 + zip 头，防止代理返回 HTML 错误页）、
+以及「下载完要能直接拉系统安装器」；少任何一个，用户看到的就是「点了没反应」。

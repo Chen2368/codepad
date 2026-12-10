@@ -10,7 +10,9 @@ import '../../core/settings/settings_controller.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/update/update_checker.dart';
 import '../../core/update/update_info.dart';
+import '../../core/update/update_service.dart';
 import '../../runtime/storage_bridge.dart';
+import '../update/update_flow.dart';
 
 /// 设置页的「存储与更新」分区。
 ///
@@ -23,6 +25,7 @@ class StorageUpdateSection extends StatefulWidget {
     super.key,
     required this.settings,
     this.bridge,
+    this.service,
   });
 
   final SettingsController settings;
@@ -30,12 +33,17 @@ class StorageUpdateSection extends StatefulWidget {
   /// 测试可注入；默认走真实 channel。
   final StorageBridge? bridge;
 
+  /// 测试可注入；默认走真实的 GitHub 检查。
+  final UpdateService? service;
+
   @override
   State<StorageUpdateSection> createState() => _StorageUpdateSectionState();
 }
 
 class _StorageUpdateSectionState extends State<StorageUpdateSection> {
   late final StorageBridge _bridge = widget.bridge ?? StorageBridge();
+  late final UpdateService _service =
+      widget.service ?? UpdateService(currentVersion: AppConstants.version);
   late final TextEditingController _urlController =
       TextEditingController(text: widget.settings.updateUrl);
 
@@ -136,9 +144,9 @@ class _StorageUpdateSectionState extends State<StorageUpdateSection> {
 
   Future<void> _checkUpdate() async {
     setState(() => _busy = true);
-    final UpdateCheckResult result = await UpdateChecker(
-      currentVersion: AppConstants.version,
-    ).check(widget.settings.updateUrl);
+    // 留空时走 GitHub Releases（默认源），填了清单就优先用清单。
+    final UpdateCheckResult result =
+        await _service.checkLatest(manifestUrl: widget.settings.updateUrl);
     if (!mounted) {
       return;
     }
@@ -180,53 +188,7 @@ class _StorageUpdateSectionState extends State<StorageUpdateSection> {
   }
 
   Future<void> _showUpdateAvailable(UpdateInfo info) async {
-    return showDialog<void>(
-      context: context,
-      builder: (BuildContext context) => AlertDialog(
-        title: Text('发现新版本 v${info.version}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            const Text('当前版本 v${AppConstants.version}'),
-            const SizedBox(height: 10),
-            if (info.notes.isNotEmpty)
-              Text(
-                info.notes,
-                style: const TextStyle(fontSize: 12.5, height: 1.5),
-              ),
-            const SizedBox(height: 12),
-            Text(
-              '下载完成后，用下面的「从文件安装」一步装好，不用再连电脑。',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('以后再说'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              _installFromFile();
-            },
-            child: const Text('从文件安装'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              _bridge.openUrl(info.url);
-            },
-            child: const Text('去下载'),
-          ),
-        ],
-      ),
-    );
+    await confirmUpdate(context, info, bridge: _bridge);
   }
 
   @override
@@ -269,7 +231,7 @@ class _StorageUpdateSectionState extends State<StorageUpdateSection> {
           Divider(height: 1, color: palette.border),
           SwitchListTile(
             title: const Text('启动时自动检查更新'),
-            subtitle: const Text('默认关闭；开启后只在有更新时提示一次'),
+            subtitle: const Text('开启后启动时静默查一次 GitHub，只在有新版本时弹一次'),
             value: widget.settings.autoCheckUpdate,
             onChanged: widget.settings.setAutoCheckUpdate,
           ),
@@ -280,8 +242,8 @@ class _StorageUpdateSectionState extends State<StorageUpdateSection> {
               controller: _urlController,
               style: const TextStyle(fontSize: 12),
               decoration: const InputDecoration(
-                labelText: '更新清单地址（可留空）',
-                hintText: 'https://example.com/codepad-update.json',
+                labelText: '自定义更新清单地址（可留空）',
+                hintText: '留空 = 默认走 GitHub 最新发布',
               ),
               onSubmitted: (String value) =>
                   widget.settings.setUpdateUrl(value),
@@ -290,7 +252,8 @@ class _StorageUpdateSectionState extends State<StorageUpdateSection> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
-              '清单格式：{"version":"0.9.0","url":"下载页","notes":"更新说明"}',
+              '留空时自动用 GitHub Releases；填了清单优先用清单：'
+              '{"version":"0.9.0","url":"APK 地址","notes":"更新说明"}',
               style: TextStyle(fontSize: 10.5, color: palette.textMuted),
             ),
           ),

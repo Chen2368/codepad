@@ -78,6 +78,11 @@ flutter {
     source = "../.."
 }
 
+dependencies {
+    // FileProvider：自动更新把 APK 交给系统安装器（Android 7+ 不能直接传 file://）
+    implementation("androidx.core:core:1.13.1")
+}
+
 // Chaquopy：只装标准库（不 pip 装第三方包，控制体积；后续要 numpy 再单独加）
 chaquopy {
     defaultConfig {
