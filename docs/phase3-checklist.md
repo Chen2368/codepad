@@ -2059,8 +2059,8 @@ tailer = startOutputTailer(logFile)
 
 修法：`tailer = startOutputTailer(logFile).also { it.start() }`，并留注释说明这个坑。
 
-验证：`flutter test` 344 全绿；`flutter analyze` 无问题；APK 21 257 791 B，
-sha256 2de723a80b2bb70b6b750895ca24317a2214a73ba5a94be06788f42809a64d0d，
+验证：`flutter test` 344 全绿；`flutter analyze` 无问题；APK（CI 产物）21 232 163 B，
+sha256 43dc015abb8b798340f401a5fe257d98778c0dc735f439be4627041d13573591，
 versionCode 56 / versionName 1.20.2 / 仅 arm64-v8a。
 
 教训：**Kotlin 里 `Thread { }` 只是构造**。`Thread(...).start()` 与 `Thread { }` 长得像两种东西，
