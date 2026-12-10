@@ -2029,3 +2029,39 @@ versionCode 55 / versionName 1.20.1 / 仅 arm64-v8a；`app.imy` 内 `codepad_run
 
 教训：**跨语言回调不能当唯一出路**。同一条链已经猜了三版，这次改成「文件 + 返回值 + 补发」三条腿，
 并且把「收到多少字」写进自检说明 —— 诊断信息本身也要抗故障，否则失败时连病因都看不到。
+
+---
+
+## 第四十六节：1.20.2，tailer 忘了 start()
+
+用户在 1.20.0 上提供的自检原文（关键四行）：
+
+```
+CodePad 1.20.0 · 工具链 tcc-0.9.27-p20230415-android-7 · 构建 1.20.0-update
+[FAIL] python — Python 运行时（嵌入式 CPython）
+（没有输出）
+说明: 脚本跑完了，但输出不是预期的 py=3.x 30（runner=1.19.4 py=3.10.22 … 文件 …/chaquopy/AssetFinder/app/codepad_runner.py）
+```
+
+信息链：`构建 1.20.0-update` → 包是新的；`runner=1.19.4` → 运行器代码到位；
+`py=3.10.22 …` → 解释器活着、`probe` 能读 `sys.version`；「**脚本跑完了**」→ 退出码 0。
+于是只剩一种解释：输出产生了，但没有一个字被转发到界面。
+
+真凶：`PythonBridge.startRun()` 里
+
+```kotlin
+tailer = startOutputTailer(logFile)
+```
+
+而 `startOutputTailer()` 是 `private fun ... = Thread { ... }` —— **只造了 Thread 对象，从没调用 `.start()`**。
+线程永远不跑，日志文件里的内容没人读，`emittedChars` 永远是 0。1.20.1 的兜底
+（`last_output()` + 结果带回）能让内容在**结束后**出现，但实时回显和 `input()` 提示仍然缺失。
+
+修法：`tailer = startOutputTailer(logFile).also { it.start() }`，并留注释说明这个坑。
+
+验证：`flutter test` 344 全绿；`flutter analyze` 无问题；APK 21 257 791 B，
+sha256 2de723a80b2bb70b6b750895ca24317a2214a73ba5a94be06788f42809a64d0d，
+versionCode 56 / versionName 1.20.2 / 仅 arm64-v8a。
+
+教训：**Kotlin 里 `Thread { }` 只是构造**。`Thread(...).start()` 与 `Thread { }` 长得像两种东西，
+但编译器不会提醒；写「后台线程」时先问一句「start 了吗」，比读十遍逻辑快。

@@ -172,7 +172,9 @@ class PythonBridge(
                 val out = PyWriter("stdout")
                 val err = PyWriter("stderr")
                 val reader = PyInput()
-                tailer = startOutputTailer(logFile)
+                // 注意：Thread { ... } 只是**造对象**，不 start 就永远不跑。
+                // 1.19.4/1.20.0 的输出静默消失就是这一行漏了 start()。
+                tailer = startOutputTailer(logFile).also { it.start() }
                 val code = runner.callAttr(
                     "run",
                     file.absolutePath,
