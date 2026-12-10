@@ -2022,7 +2022,8 @@ URI（FileProvider，不能传 file://）、校验（大小 + zip 头，防止�
 测试：`scripts/python-runner-test.py` 增 `test_last_output_collects_stdout_and_stderr`、
 `test_last_output_has_each_line_once` → **23 个全过**；`flutter analyze` 无问题；`flutter test` 344 全绿。
 
-APK：21 257 739 B，sha256 fa7ca8421b49faa7aa4c8916eef4e1bc3a956ea48da640d5856a604dfeec4885，
+APK（CI 产物）：21 232 083 B，
+sha256 013ffec2b6c2bb2836c99bb3cb82f168d6f40ed91a117d13dcb238b9ded2d0c6，
 versionCode 55 / versionName 1.20.1 / 仅 arm64-v8a；`app.imy` 内 `codepad_runner.py` 9 109 B，
 确认含 `1.20.1` 与 `last_output`。
 
