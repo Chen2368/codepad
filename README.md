@@ -110,13 +110,13 @@ un-begin/run-end，下次启动即可判断「上次是否死在运行 C 期间�
 
 [**⬇ 下载 CodePad（arm64）**](https://github.com/Chen2368/codepad/releases/latest)
 
-- `CodePad-1.19.3-release-arm64.apk` — 20.2 MB（21 232 023 字节），平板上直接安装（**仅 arm64**）
+- `CodePad-1.19.3-release-arm64.apk` — 20.2 MB（21 209 931 字节），平板上直接安装（**仅 arm64**）
 - 调试版需自行构建：`flutter build apk --debug --target-platform android-arm64`
 
 校验（release 包，即 GitHub Release 上那个文件）：
 
 ```
-sha256 c1fa8b588b4216856146b91e754eaa7aff737bcac1f0b3a375c07a7147f41399
+sha256 bf9ae84eb0079cd8feb63fb6fec207604b9354f0484b62a54268cd5227f55e82
 ```
 
 包信息（`aapt2 dump badging` / `dump xmltree` 实测）：

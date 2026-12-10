@@ -1909,5 +1909,8 @@ sha256 00773c48d135d1b4e93e48326a9d7396631e196e05125460bef705c8ed99055b。
 APK：21 232 023 B，sha256 c1fa8b588b4216856146b91e754eaa7aff737bcac1f0b3a375c07a7147f41399，
 versionCode 52 / versionName 1.19.3 / 仅 arm64-v8a。
 
+CI 资产（Release v1.19.3 实际产物）：21 209 931 B，
+sha256 bf9ae84eb0079cd8feb63fb6fec207604b9354f0484b62a54268cd5227f55e82。
+
 教训：**报错行号是最便宜的证据**。加行号会变、改代码行号会挪，所以「行号一模一样」
 几乎可以直接判定「跑的不是你以为的那份代码」，比逐行 review diff 快得多。
