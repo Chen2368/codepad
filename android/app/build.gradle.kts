@@ -14,10 +14,21 @@ android {
     // 本机该目录不可写（且要求“不碰 C 盘”），所以把调试密钥库放进项目里。
     // 用 keytool 生成，口令沿用 Android 惯例 android / androiddebugkey。
     signingConfigs {
-        // 项目内密钥库只在本机存在（.gitignore 排除了 *.keystore）；
-        // CI / 新克隆的仓库里没有这个文件，此时回退到 AGP 默认的
-        // ~/.android/debug.keystore，保证「构建能跑通」，而不是直接报错。
-        // 正式发布请换成自己的 keystore（或用 GitHub Secrets 注入）。
+        // ---- 发布签名：**同一个密钥库**，本机与 CI 共用 ----
+        // 以前 release 借用调试签名，而调试密钥库每个环境各不相同（GitHub runner
+        // 每次都是新 VM、现生成 ~/.android/debug.keystore），于是每次更新都是
+        // 「签名不一致，请先卸载」—— 卸载还会删掉用户工程，代价太大。
+        // 现在把发布密钥库放进仓库，`flutter build apk --release` 和 CI 产出
+        // 的 APK 用同一个证书，可以直接覆盖安装。
+        // 口令固定写在版本库里（个人项目、仓库公开）：换签名请重新生成并同步这里。
+        create("release") {
+            storeFile = file("codepad-release.jks")
+            storePassword = "codepad2026"
+            keyAlias = "codepad"
+            keyPassword = "codepad2026"
+        }
+
+        // 调试签名：本机 %USERPROFILE%\.android 不可写，用项目内的调试密钥库。
         if (file("codepad-debug.keystore").exists()) {
             getByName("debug") {
                 storeFile = file("codepad-debug.keystore")
@@ -50,8 +61,8 @@ android {
 
     buildTypes {
         release {
-            // 发布前换成正式签名；当前用调试密钥，保证 flutter run --release 可用。
-            signingConfig = signingConfigs.getByName("debug")
+            // 正式签名：与 CI 同一个密钥库，升级不需要卸载。
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 

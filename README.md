@@ -2,7 +2,7 @@
 
 面向平板（华为 HarmonyOS 4.x / Android）的**轻量级移动编程工具**：在平板上直接写、编译、运行 **C** 程序（C++ / Python 排后续阶段），替代装不上的 VS Code。
 
-当前状态：**Phase 3 完成并在真机验证通过（**1.20.2**，C 完整支持 + 闪退取证 + C + Python 双语言，报错可跳行、函数大纲可跳转、Tab 整块缩进、Ctrl+/ 一键注释、复制/删除/上下移行、括号引号自动配全、补全能跨文件、工程内查找、自动更新（查 GitHub 最新版→下载 APK→一键安装）：标准库 43/44 头、自检 7 项、链接失败自动补救、崩溃/内存/生命周期可追溯）** —— C 语言真编译真运行，编译错误可点击跳行、带中文提示，支持多 `.c` 文件与标准输入，内置一键编译器自检。
+当前状态：**Phase 3 完成并在真机验证通过（**1.20.3**，C 完整支持 + 闪退取证 + C + Python 双语言，报错可跳行、函数大纲可跳转、Tab 整块缩进、Ctrl+/ 一键注释、复制/删除/上下移行、括号引号自动配全、补全能跨文件、工程内查找、自动更新（查 GitHub 最新版→下载 APK→一键安装）：标准库 43/44 头、自检 7 项、链接失败自动补救、崩溃/内存/生命周期可追溯）** —— C 语言真编译真运行，编译错误可点击跳行、带中文提示，支持多 `.c` 文件与标准输入，内置一键编译器自检。
 `flutter analyze` 无问题、`flutter test` 344 个测试全绿（另有 23 个 Python 运行器用例）、release APK 20.2 MB（仅 arm64）；C 标准库覆盖见 `scripts\c-coverage-test.ps1`（头文件 43/44、功能组 17/18、真实缺口 0），Python runner 另见 `scripts\python-runner-test.py`（21 个用例）。
 
 
@@ -48,6 +48,7 @@ un-begin/run-end，下次启动即可判断「上次是否死在运行 C 期间�
 > - **1.2.0（示例可验证 + 停止更干净）**：Python 入门工程新增 `input.py`（敲数字回车，演示 `input()` 与空行结束）与 `stats.py`（字典计数 / 列表推导 / f-string 对齐）；`_Reader` 读到 EOF 时先判断停止标志，用户点「停止」改为抛 `KeyboardInterrupt`，控制台只留一行 [已停止] 而不是一大段 `EOFError` traceback。`scripts\python-runner-test.py` 新增 `TemplateTest`，直接从 `template_catalog.dart` 抠出所有 Python 示例丢给真 Python 跑，断言退出码 0 / 有输出 / 无 stderr。新增 2 个 Dart 测试（共 201）。
 > - **1.3.0（Python 更懂你）**：报错提示从「按异常类型」细化到「按具体消息」—— `SyntaxError` 分清少冒号 / 括号没闭合 / 中文标点 / 字符串引号没闭合，`TypeError` 指出 `str(n)` 的写法，`NameError` / `KeyError` / `ModuleNotFoundError` 把具体名字、键、模块名带进提示（`_refineHint`，10 个新测试）；Python 里回车自动缩进改为认冒号（`if x:` / `for i in y:` / `def f():` 下一行自动缩进一级，`else:` / `elif` / `return` 等自动回退），`CodeIndentFormatter` 新增可配置 `blockSuffixes`，C 仍是 `{`（新增 3 个测试，共 214）。
 > - **1.4.0（整条调用栈都能跳）**：Python 的 traceback 现在不是只报最里面一行 —— `PythonDiagnosticParser.parseLineAll()` 会一次给出整条调用栈，问题面板里外层是「说明」、最里面是「错误」，**点哪一层就跳到哪一层**（`main() → main.py:12`）。标准库 / 运行时的帧自动过滤（`chaquopy`、`site-packages`、`python3.10/`），不会让你跳进看不懂的库文件。新增 5 个测试（共 219）。
+> - **1.20.3（固定发布签名）**：发布包改用自己的密钥库（`android/app/codepad-release.jks`，已进仓库），本机与 CI 产出同一个证书 —— 从此覆盖安装不再提示「签名不一致」，也不用卸载（卸载会删工程）。
 > - **1.20.2（真·修好输出）**：`startOutputTailer()` 造出了线程却忘了 `.start()` —— 1.19.4/1.20.0 的「脚本跑完、界面零输出」就是这一行漏了。补上之后 Python 的输出重新实时回显（`input()` 的提示也能先出来）。1.20.1 的兜底路径保留，双保险。
 > - **1.20.1（输出链路兜底）**：Python 的输出不再只靠方法通道回调 —— 运行器把本次输出留在 `last_output()`，原生侧一个字都没转出去时补发，并把全文随结果带回 Dart。自检说明里直接给出「回调 N 字 / 兜底 N 字」，一眼分清「没产生输出」和「产生了送不到界面」。
 > - **1.20.0（自动更新）**：启动时静默查 GitHub 最新发布（`releases/latest`），有新版本就弹一次「下载并安装」——下载到 `cache/updates/`（校验大小与 zip 头）、经 FileProvider 交给系统安装器，装完即新版本；设置页保留自定义清单地址作为备用源，并新增 `INTERNET` 权限。
@@ -122,19 +123,19 @@ un-begin/run-end，下次启动即可判断「上次是否死在运行 C 期间�
 
 [**⬇ 下载 CodePad（arm64）**](https://github.com/Chen2368/codepad/releases/latest)
 
-- `CodePad-1.20.2-release-arm64.apk` — 20.2 MB（21 232 163 字节），平板上直接安装（**仅 arm64**）
+- `CodePad-1.20.3-release-arm64.apk` — 20.3 MB（21 257 823 字节），平板上直接安装（**仅 arm64**）
 - 调试版需自行构建：`flutter build apk --debug --target-platform android-arm64`
 
 校验（release 包，即 GitHub Release 上那个文件）：
 
 ```
-sha256 43dc015abb8b798340f401a5fe257d98778c0dc735f439be4627041d13573591
+sha256 a96a35c14221c576677d475c60f44cf9261a5b07bd0a12fca52d91be6cd925db
 ```
 
 包信息（`aapt2 dump badging` / `dump xmltree` 实测）：
 
 ```
-package: name='com.codepad.codepad' versionCode='56' versionName='1.20.2'
+package: name='com.codepad.codepad' versionCode='57' versionName='1.20.3'
 application-label:'CodePad'
 minSdkVersion:'24'   targetSdkVersion:'36'   compileSdkVersion='36'
 extractNativeLibs='true'

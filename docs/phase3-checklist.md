@@ -2065,3 +2065,50 @@ versionCode 56 / versionName 1.20.2 / 仅 arm64-v8a。
 
 教训：**Kotlin 里 `Thread { }` 只是构造**。`Thread(...).start()` 与 `Thread { }` 长得像两种东西，
 但编译器不会提醒；写「后台线程」时先问一句「start 了吗」，比读十遍逻辑快。
+
+---
+
+## 第四十七节：1.20.3，固定发布签名（每次更新都要卸装的元凶）
+
+用户反馈：**「怎么更新后总是显示签名不一致，要删除旧的安装包才能安装」**。
+
+原因在 `android/app/build.gradle.kts`：
+
+```kotlin
+buildTypes {
+    release {
+        signingConfig = signingConfigs.getByName("debug")   // 借调试签名
+    }
+}
+```
+
+而项目内的 `codepad-debug.keystore` 被 `.gitignore` 排除，CI 上不存在，于是回退到
+AGP 默认的 `~/.android/debug.keystore` —— GitHub runner 每次都是新 VM，那里**现生成**
+一个新的调试密钥库。结果：每个版本的证书都不一样，Android 只认「同证书才能覆盖安装」，
+于是每次升级都被拒（卸载才能装，而卸载会删掉 app 私有目录里的用户工程）。
+
+实测对照（`apksigner verify --print-certs`）：
+
+| 包 | 证书 SHA-256 |
+| --- | --- |
+| 1.20.2（CI 出的旧包） | `f8abe4e7f4316f4fc1622da6ef492a9a815a08891c71979a0795afca56fc3312` |
+| 1.20.3（新，固定密钥库） | `325ebed419b328af9ca0b7c77c66d82e92348dc6ba90f93d28c4f0f466cd0b63` |
+
+修法：
+1. `keytool -genkeypair -keystore android/app/codepad-release.jks -storetype PKCS12
+   -alias codepad -keyalg RSA -keysize 2048 -validity 10950 …`（CN=CodePad，口令写在 gradle 里）；
+2. `signingConfigs { create("release") { storeFile = file("codepad-release.jks") … } }`，
+   `buildTypes.release.signingConfig = signingConfigs.getByName("release")`；
+3. `.gitignore` 里加 `!android/app/codepad-release.jks`（否则 `*.jks` 会把它排除掉，
+   CI 又拿不到证书 —— 这次踩过的第二个坑）。
+
+注意：
+- 换证书后**最后一次**仍需卸载旧包；之后所有版本都能直接覆盖安装。
+- 密钥库进公开仓库意味着任何人都能签同名包。个人项目如此取舍（否则要用 GitHub Secrets，
+  得在网页端配），要更严格就改成 Secrets 注入。
+
+APK：21 257 823 B，sha256 a96a35c14221c576677d475c60f44cf9261a5b07bd0a12fca52d91be6cd925db，
+versionCode 57 / versionName 1.20.3 / 仅 arm64-v8a。
+
+教训：**发布签名必须是仓库里那份固定的东西**，不能「借用调试签名」——调试密钥库天生是
+一次性的。另外，`.gitignore` 的 `!` 例外规则要放在 `*.jks` 之后，否则文件还是进不了仓库。

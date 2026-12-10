@@ -19,6 +19,8 @@ android/key.properties
 *.aab
 *.jks
 *.keystore
+# release signing keystore must be committed: CI and local must use the same cert
+!android/app/codepad-release.jks
 
 # 由 scripts/fetch-toolchain.ps1 生成，不入库（见 docs/build-from-source.md）
 android/app/src/main/assets/toolchain/
