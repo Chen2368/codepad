@@ -113,6 +113,20 @@ jobs:
           settings = pathlib.Path('android/settings.gradle.kts')
           lines = settings.read_text().splitlines()
           kept = [l for l in lines if 'maven.aliyun.com' not in l]
+
+          # Maven Central 会限流（日志里 "Received status code 429 from server:
+          # Too Many Requests"），Google 的官方镜像不走同一套限流，放在 google()
+          # 前面先试它，能显著降低 429 命中率。
+          mirror = (' ' * 8) + 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
+          out = []
+          injected = False
+          for l in kept:
+              if not injected and l.strip() == 'google()':
+                  out.append(mirror)
+                  injected = True
+              out.append(l)
+          kept = out
+
           settings.write_text('\n'.join(kept) + '\n')
           print('--- settings.gradle.kts repositories ---')
           print('\n'.join(kept))
