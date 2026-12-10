@@ -2112,3 +2112,63 @@ versionCode 57 / versionName 1.20.3 / 仅 arm64-v8a。
 
 教训：**发布签名必须是仓库里那份固定的东西**，不能「借用调试签名」——调试密钥库天生是
 一次性的。另外，`.gitignore` 的 `!` 例外规则要放在 `*.jks` 之后，否则文件还是进不了仓库。
+
+---
+
+## 第四十八节：1.20.4，input() 为什么在真机上不能用（R8 把方法删了）
+
+用户反馈（贴了一个计算器示例）：`input()` 报错，说 **readLine 不存在**。
+
+不是 Chaquopy 不支持 `input()`，是我们的类被 **R8 精简掉了**。证据在构建产物
+`build/app/outputs/mapping/release/usage.txt`：
+
+```
+com.codepad.codepad.PythonBridge$PyInput:
+    public final java.lang.String readLine()
+com.codepad.codepad.PythonBridge$PyWriter:
+    public final void write(java.lang.String)
+```
+
+`usage.txt` 列的就是「判定为死代码、已删除」的成员。原因：`PyInput.readLine()` 与
+`PyWriter.write()` **只被 Python 调用**，Kotlin 代码里没有调用点，R8 静态分析看不见，
+整个删掉 —— Python 侧 `self._read_line.readLine()` 于是抛
+`AttributeError: 'PyInput' object has no attribute 'readLine'`。
+
+顺带解释了老问题：1.19.x「脚本跑完了但一个字都没有」，其实也是 `PyWriter.write` 被删
+（当时输出走 Java 回调）；1.20.2 把输出改成写文件才绕过。
+
+### 改法（一起做两件事）
+
+1. **输入改走文件，彻底不依赖跨语言反射**
+   - Kotlin：每次运行建 `python-<ms>.in`，Dart 送来的行追加写入（`\u0004` 表示 EOF）；
+   - Python `codepad_runner._FileStdin`：按偏移轮询该文件，`readline()/read()` 读新增内容。
+2. **加 keep 规则兜底**，新建 `android/app/proguard-rules.pro`：
+   ```
+   -keep class com.codepad.codepad.PythonBridge$PyInput { *; }
+   -keep class com.codepad.codepad.PythonBridge$PyWriter { *; }
+   -keep class com.chaquo.python.** { *; }
+   ```
+   `buildTypes.release` 里显式 `isMinifyEnabled = true` + `proguardFiles(...)`。
+
+### 不用真机的验证方式
+
+```powershell
+Select-String build\app\outputs\mapping\release\usage.txt -Pattern 'PyInput'   # 修复后：无输出
+Select-String build\app\outputs\mapping\release\mapping.txt -Pattern 'PyInput ->'
+# com.codepad.codepad.PythonBridge$PyInput -> com.codepad.codepad.PythonBridge$PyInput
+```
+
+再解 `assets/chaquopy/app.imy` 里的 `codepad_runner.py`，应有 `RUNNER_VERSION = "1.20.4"`
+和 `class _FileStdin`（均已核对）。
+
+### 同期新增：从 zip 恢复工程
+
+`StorageBridge.kt` 加 `importZip`（SAF 选 zip → 解压到 `<应用目录>/CodePad`，剥掉 zip
+第一层目录名，带路径越界防护），设置页加「从 zip 恢复工程」。因为换签名那次必须卸载
+（会删掉 app 私有目录里的工程），有了它就能先导出、重装后恢复。
+
+APK：21 261 343 B，sha256 55ee4e4e22c35cdbbf26a47e5fca7dc3a5dd1c253c33edeb4d7ca090a1f0b97c，
+versionCode 58 / versionName 1.20.4；签名证书 SHA-256 325ebed4…0b63（与 1.20.3 相同）。
+
+教训：**凡是从 Python 侧调用的 Kotlin 方法都必须 `-keep`**。R8 看不到跨语言调用，
+删掉时不会报错，只在真机上炸。
