@@ -1990,7 +1990,8 @@ Python→Java；再用「写文件 + tail」把这条跨语言调用彻底绕开
 非 zip 拒收、取消删文件）、`test/update_test.dart` 改成注入桩服务（失败弹窗转本地安装、发现新版本一键装）。
 `flutter test` **344 全绿**，`flutter analyze` 无问题。
 
-APK：21 256 011 B，sha256 e5aba9e09a856629b25a5dd44585a2d688400583bcb6e6fc29992c15b6a690f7，
+APK（CI 产物，即 Release 上那个）：21 230 643 B，
+sha256 3d9da99260046eac0dea1ab21dcc670f50690d9a2012a960cbf1bbbed5594349，
 versionCode 54 / versionName 1.20.0 / 仅 arm64-v8a；`dump badging` 确认
 `uses-permission: android.permission.INTERNET`，`dump xmltree` 确认
 `provider androidx.core.content.FileProvider authority="com.codepad.codepad.fileprovider"`。
