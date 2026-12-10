@@ -13,7 +13,7 @@ import 'runtime_engine.dart';
 ///
 /// 只用在自检里做对照：设备上读到的版本和这个不一样（或读不到），就说明
 /// APK 里的 Python 代码没被换掉 —— 这时候改代码、改逻辑都是白费力气。
-const String kExpectedRunnerVersion = '1.19.4';
+const String kExpectedRunnerVersion = '1.20.1';
 
 /// Python 运行时引擎：通过 `codepad/python` 通道调用 Chaquopy 嵌入的 CPython。
 ///
@@ -27,18 +27,22 @@ class PythonRuntimeEngine implements RuntimeEngine {
     required this.workDir,
     MethodChannel? channel,
   }) : _channel = channel ?? const MethodChannel('codepad/python') {
-    // 同名 MethodChannel 的处理函数是全局唯一的：后创建的实例会顶掉前一个。
-    // 自检里会临时 new 一个引擎，它 dispose 时若直接 setMethodCallHandler(null)，
-    // 编辑器那边的输出回调就被一起掐死了 —— 所以统一交给静态的「当前属主」。
-    _owner = this;
+    // 同名 MethodChannel 的处理函数是全局唯一的：后创建的实例会顶掉前一个，
+    // 于是「谁是属主」决定了输出送到谁 —— 自检临时建的引擎一旦被编辑器实例顶掉，
+    // 就会出现「脚本 exit 0，界面一个字都没有」。改成静态广播给所有活着的引擎，
+    // 只有正在跑的那个 `_onOutput` 非空，所以不会重复打印。
+    _live.add(this);
     _channel.setMethodCallHandler(_dispatch);
   }
 
-  /// 当前持有 `codepad/python` 通道回调的引擎实例。
-  static PythonRuntimeEngine? _owner;
+  /// 所有还活着的引擎：通道回调广播给它们，谁在跑谁接。
+  static final List<PythonRuntimeEngine> _live = <PythonRuntimeEngine>[];
 
   static Future<dynamic> _dispatch(MethodCall call) async {
-    return _owner?._handleNativeCall(call);
+    for (final PythonRuntimeEngine engine in List<PythonRuntimeEngine>.of(_live)) {
+      engine._handleNativeCall(call);
+    }
+    return null;
   }
 
   final Directory workDir;
@@ -46,6 +50,9 @@ class PythonRuntimeEngine implements RuntimeEngine {
 
   void Function(String chunk)? _onOutput;
   bool _running = false;
+
+  /// 本次运行从通道收到的字符数：为 0 说明回调链断了，要用结果里的兜底输出。
+  int _receivedChars = 0;
 
   @override
   ProgramLanguage get language => ProgramLanguage.python;
@@ -69,6 +76,7 @@ class PythonRuntimeEngine implements RuntimeEngine {
     final Stopwatch watch = Stopwatch()..start();
     _onOutput = onOutput;
     _running = true;
+    _receivedChars = 0;
 
     // 脚本写到临时目录，文件名保留（报错里的路径才认得出来）
     final Directory dir = Directory(p.join(workDir.path, 'py', _slug(file.fileName)));
@@ -108,11 +116,18 @@ class PythonRuntimeEngine implements RuntimeEngine {
       final int exitCode = (raw?['exitCode'] as int?) ?? -1;
       final bool cancelled = raw?['cancelled'] == true;
       final String? error = raw?['error'] as String?;
+      // 原生侧兜底带回的输出：通道回调一个字都没送到时（真机上出现过），
+      // 用它把内容补上，界面就不会只看到「跑完了，没有输出」。
+      final String captured = (raw?['output'] as String?) ?? '';
+      if (captured.isNotEmpty && _receivedChars == 0) {
+        onOutput?.call(captured);
+      }
 
       if (error != null && error.isNotEmpty) {
         return RunResult(
           status: RunStatus.failed,
           command: buildCommand(file),
+          stdoutText: captured,
           stderrText: '$error\n',
           exitCode: exitCode,
           duration: watch.elapsed,
@@ -122,6 +137,7 @@ class PythonRuntimeEngine implements RuntimeEngine {
         return RunResult(
           status: RunStatus.cancelled,
           command: buildCommand(file),
+          stdoutText: captured,
           exitCode: exitCode,
           duration: watch.elapsed,
         );
@@ -129,6 +145,7 @@ class PythonRuntimeEngine implements RuntimeEngine {
       return RunResult(
         status: exitCode == 0 ? RunStatus.success : RunStatus.failed,
         command: buildCommand(file),
+        stdoutText: captured,
         exitCode: exitCode,
         duration: watch.elapsed,
       );
@@ -209,9 +226,9 @@ class PythonRuntimeEngine implements RuntimeEngine {
   @override
   void dispose() {
     _onOutput = null;
-    // 只有自己还是属主时才摘回调，别把另一个实例的流一起断掉
-    if (identical(_owner, this)) {
-      _owner = null;
+    _live.remove(this);
+    // 最后一个引擎退场时才摘回调，别把别人的流一起断掉
+    if (_live.isEmpty) {
       _channel.setMethodCallHandler(null);
     }
   }
@@ -221,6 +238,7 @@ class PythonRuntimeEngine implements RuntimeEngine {
       final Map<Object?, Object?> args = call.arguments as Map<Object?, Object?>;
       final String text = args['text'] as String? ?? '';
       if (text.isNotEmpty) {
+        _receivedChars += text.length;
         _onOutput?.call(text);
       }
     }

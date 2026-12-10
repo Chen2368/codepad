@@ -133,6 +133,24 @@ class RunnerTest(unittest.TestCase):
         )
         self.assertEqual(codepad_runner.last_error(), "")
 
+    def test_last_output_collects_stdout_and_stderr(self) -> None:
+        """兜底输出：回调可能一个字都送不到界面，所以 Python 侧要留一份全文。"""
+        path = self.write_script("print('hi')\nimport sys\nsys.stderr.write('bad\\n')\n")
+        out, err = FakeOut(), FakeOut()
+        codepad_runner.run(path, out, err, FakeIn([None]), [])
+        self.assertEqual(out.text(), "hi\n")
+        self.assertEqual(err.text(), "bad\n")
+        self.assertEqual(codepad_runner.last_output(), "hi\nbad\n")
+
+    def test_last_output_has_each_line_once(self) -> None:
+        """走日志文件时不能再重复记一遍（文件 sink 与 _LAST_OUTPUT 只记一次）。"""
+        log_path = os.path.join(self.tmp, "once.log")
+        path = self.write_script("print('one')\nprint('two')\n")
+        out, err = FakeOut(), FakeOut()
+        codepad_runner.run(path, out, err, FakeIn([None]), [], log_path=log_path)
+        self.assertEqual(codepad_runner.last_output().count("one"), 1)
+        self.assertEqual(codepad_runner.last_output().count("two"), 1)
+
     def test_input_eof_surfaces_eoferror(self) -> None:
         code, _, err = self.run_script("v = input('num? ')\nprint(v)\n", stdin=[None])
         self.assertEqual(code, 1)

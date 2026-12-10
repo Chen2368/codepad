@@ -152,6 +152,7 @@ class PythonBridge(
         running = true
         cancelled = false
         stdinQueue.clear()
+        emittedChars.set(0)
 
         // 输出走文件：Python 写、这里 tail，再由通道转给 Dart。
         // 直接传 Java 回调对象的话，真机上 `cb.write(...)` 会静默失败，
@@ -163,6 +164,7 @@ class PythonBridge(
         worker = Thread {
             var exitCode = 1
             var failure: String? = null
+            var captured = ""
             var tailer: Thread? = null
             try {
                 val py = Python.getInstance()
@@ -195,6 +197,21 @@ class PythonBridge(
                 if (recorded.isNotEmpty()) {
                     failure = recorded
                 }
+                // 兜底：Python 侧把本次输出全留着，Kotlin 一个字都没转出去时补发一次。
+                // 真机上「exit 0 但界面空白」就是这条链断了，靠这个字段至少能看见内容。
+                captured = try {
+                    runner.callAttr("last_output").toString()
+                } catch (ignored: Throwable) {
+                    ""
+                }
+                if (captured.isNotEmpty() && emittedChars.get() == 0) {
+                    main.post {
+                        channel.invokeMethod(
+                            "onOutput",
+                            mapOf("stream" to "stdout", "text" to captured),
+                        )
+                    }
+                }
             } catch (error: Throwable) {
                 failure = error.stackTraceToString()
                 // Python 异常已在脚本里打印过 traceback，这里只兜底
@@ -219,6 +236,8 @@ class PythonBridge(
                             "durationMs" to duration,
                             "cancelled" to wasCancelled,
                             "error" to failure,
+                            "output" to captured,
+                            "emitted" to emittedChars.get(),
                         ),
                     )
                 }
@@ -232,6 +251,9 @@ class PythonBridge(
      * 用 `File.length()` + `RandomAccessFile` 的偏移轮询，60 ms 一轮；
      * 解码时只往下发到最后一个换行，避免多字节汉字被切一半。
      */
+    /** tailer 已经转发出去的字符数：用来判断「有没有一个字到界面上」。 */
+    private val emittedChars = java.util.concurrent.atomic.AtomicInteger(0)
+
     private fun startOutputTailer(logFile: File): Thread = Thread {
         var position = 0L
         var pending = ByteArray(0)
@@ -241,6 +263,7 @@ class PythonBridge(
             if (text.isEmpty()) {
                 return
             }
+            emittedChars.addAndGet(text.length)
             main.post { channel.invokeMethod("onOutput", mapOf("stream" to "stdout", "text" to text)) }
         }
 

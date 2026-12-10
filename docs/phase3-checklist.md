@@ -1947,7 +1947,7 @@ CodePad 1.19.3 · 工具链 tcc-0.9.27-p20230415-android-7 · 构建 1.19.3-runn
   改成静态 `_owner` + 静态 `_dispatch`，dispose 只在「自己还是属主」时摘。
 
 验证：`scripts/python-runner-test.py` 新增两个用例（`log_path` 时输出进文件、`last_error` 每次清空），
-共 **21 个全过**；`flutter analyze` 无问题；`flutter test` 331 全绿。
+共 **23 个全过**；`flutter analyze` 无问题；`flutter test` 331 全绿。
 APK 里 `app.imy` 的 `codepad_runner.py` 8 540 B，确认含 `1.19.4` / `log_path` / `last_error`。
 
 APK：21 234 851 B，sha256 23dd0392797d724c0de75b987cc6f1229bf9301ee31d6404834d95d4defe9df2，
@@ -1999,3 +1999,32 @@ versionCode 54 / versionName 1.20.0 / 仅 arm64-v8a；`dump badging` 确认
 教训：**自动更新不是「下个文件」那么简单**。四个必须做对的点：权限（INTERNET）、
 URI（FileProvider，不能传 file://）、校验（大小 + zip 头，防止代理返回 HTML 错误页）、
 以及「下载完要能直接拉系统安装器」；少任何一个，用户看到的就是「点了没反应」。
+
+---
+
+## 第四十五节：1.20.1，输出不再只靠一条回调
+
+1.20.0 装机后仍报 `[FAIL] python`，说明 1.19.4 的「写文件 + tail」没有解决根因，
+或者根本没跑到。这次不再猜链路，改成**让输出有第二条路**：
+
+- `codepad_runner.py`：`RUNNER_VERSION = "1.20.1"`，新增 `_LAST_OUTPUT` 与 `last_output()`，
+  `_Writer.write()` 除了写 sink **同时**记一份全文（每次运行开头清空）。
+  于是「界面上有没有」和「Python 里有没有」变成两个独立事实，可对照。
+- `PythonBridge.startRun()`：跑完读 `last_output()`，塞进结果 `output`；
+  若 `emittedChars == 0`（tailer 一个字都没转发出去），立刻补发一次 `onOutput`。
+- `python_runtime_engine.dart`：`RunResult.stdoutText` 终于被填上（以前一直是空串）；
+  回调一个字都没收到时用 `output` 补一次，界面不至于空白。
+- 顺带修掉通道属主：同 `MethodChannel` 的 handler 全局唯一，原来「后建的引擎顶掉前一个」，
+  自检引擎被编辑器引擎顶掉时收不到任何输出 —— 改成静态列表**广播**给所有活着的引擎，
+  只有正在跑的那个有 `_onOutput` 回调，不会重复打印。
+- 自检说明里附带「回调 N 字 / 兜底 N 字」，下一次报错单看一行就知道断在哪一段。
+
+测试：`scripts/python-runner-test.py` 增 `test_last_output_collects_stdout_and_stderr`、
+`test_last_output_has_each_line_once` → **23 个全过**；`flutter analyze` 无问题；`flutter test` 344 全绿。
+
+APK：21 257 739 B，sha256 fa7ca8421b49faa7aa4c8916eef4e1bc3a956ea48da640d5856a604dfeec4885，
+versionCode 55 / versionName 1.20.1 / 仅 arm64-v8a；`app.imy` 内 `codepad_runner.py` 9 109 B，
+确认含 `1.20.1` 与 `last_output`。
+
+教训：**跨语言回调不能当唯一出路**。同一条链已经猜了三版，这次改成「文件 + 返回值 + 补发」三条腿，
+并且把「收到多少字」写进自检说明 —— 诊断信息本身也要抗故障，否则失败时连病因都看不到。

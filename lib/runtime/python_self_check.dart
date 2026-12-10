@@ -55,7 +55,12 @@ class PythonSelfCheck {
       );
 
 
-      final String output = buffer.toString().trim();
+      // 优先用回调收到的内容；一个字节都没收到时退回结果里带回的输出
+      // （`RunResult.stdoutText` 由原生侧的 last_output() 兜底）。
+      final String captured = result.stdoutText.trim();
+      final String output = buffer.toString().trim().isNotEmpty
+          ? buffer.toString().trim()
+          : captured;
       // 期望形如：py=3.10 30
       final bool passed = result.status == RunStatus.success &&
           RegExp(r'^py=\d+\.\d+ 30$', multiLine: true).hasMatch(output);
@@ -65,11 +70,13 @@ class PythonSelfCheck {
         description: 'Python 运行时（嵌入式 CPython）',
         passed: passed,
         output: output.isEmpty ? '（没有输出）' : output,
+        // 说明里带上「回调收到多少 / 兜底带回多少」，下次出问题一眼能分清是
+        // 「没产生输出」还是「产生了但送不到界面」。
         note: passed
             ? runnerTag
             : result.status == RunStatus.success
-                ? '脚本跑完了，但输出不是预期的 py=3.x 30（$runnerTag）'
-                : '退出码 ${result.exitCode}；$runnerTag；${result.stderrText}',
+                ? '脚本跑完了，但输出不是预期的 py=3.x 30（$runnerTag；回调 ${buffer.length} 字，兜底 ${captured.length} 字）'
+                : '退出码 ${result.exitCode}；$runnerTag；回调 ${buffer.length} 字，兜底 ${captured.length} 字；${result.stderrText}',
       );
     } on Object catch (error) {
 
@@ -77,7 +84,7 @@ class PythonSelfCheck {
         name: 'python',
         description: 'Python 运行时（嵌入式 CPython）',
         passed: false,
-        output: buffer.toString().trim(),
+        output: buffer.toString().trim().isEmpty ? '（没有输出）' : buffer.toString().trim(),
         note: '运行失败：$error（$runnerTag）',
       );
     } finally {

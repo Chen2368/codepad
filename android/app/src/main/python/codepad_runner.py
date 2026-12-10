@@ -19,11 +19,14 @@ _STOP = {"value": False}
 
 # 运行器版本：自检里会读它，用来确认设备上跑的是哪一份 runner
 # （升级后这里还是旧值，就说明 APK 里的 app.imy 没被换掉）
-RUNNER_VERSION = "1.19.4"
+RUNNER_VERSION = "1.20.1"
 
 # 运行期错误：跨语言调用失败时记在这里，Kotlin 跑完会读走并回显，
 # 否则这类错误在 Python 侧被吞掉，界面上只看到「没有输出」。
 _LAST_ERROR = {"value": ""}
+# 本次运行写过的所有输出（stdout+stderr）。Kotlin 在 run() 返回后读一次：
+# 真机上通道回调可能一个字都没送到界面，这个缓冲是最后一道保险。
+_LAST_OUTPUT = {"value": []}
 
 
 def _note_error(text):
@@ -34,6 +37,14 @@ def _note_error(text):
         _LAST_ERROR["value"] = _LAST_ERROR["value"] + "\n" + text
     else:
         _LAST_ERROR["value"] = text
+
+
+def last_output():
+    """本次运行的全部输出（stdout+stderr 混在一起，按写入顺序）。"""
+    try:
+        return "".join(_LAST_OUTPUT["value"])
+    except Exception:
+        return ""
 
 
 def last_error():
@@ -91,6 +102,10 @@ class _Writer:
     def write(self, text):
         if not text:
             return 0
+        try:
+            _LAST_OUTPUT["value"].append(str(text))
+        except Exception:
+            pass
         try:
             self._sink.write(str(text))
         except Exception as error:
@@ -165,6 +180,7 @@ def run(path, out_cb, err_cb, read_line, argv, root="", log_path=""):
     """
     _STOP["value"] = False
     _LAST_ERROR["value"] = ""
+    del _LAST_OUTPUT["value"][:]
 
     log_handle = None
     if log_path:
