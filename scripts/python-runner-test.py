@@ -306,6 +306,64 @@ class RunnerTest(unittest.TestCase):
         self.assertIn("[已停止]", err.text())
         self.assertNotIn("EOFError", err.text())
 
+    def test_file_stdin_feeds_input_value(self) -> None:
+        """真机通道：标准输入来自 Kotlin 追加写入的文件（不经 Java 回调）。"""
+        path = self.write_script("name = input('who? ')\nprint('hi', name)\n")
+        stdin_path = os.path.join(self.tmp, "stdin.txt")
+        with io.open(stdin_path, "w", encoding="utf-8") as handle:
+            handle.write("CodePad\n\u0004\n")
+        out, err = FakeOut(), FakeOut()
+        code = codepad_runner.run(path, out, err, None, [], "", "", stdin_path)
+        self.assertEqual(code, 0)
+        self.assertEqual(out.text(), "who? hi CodePad\n")
+        self.assertEqual(err.text(), "")
+
+    def test_file_stdin_waits_for_late_line(self) -> None:
+        """用户是程序跑起来之后才敲字的，也必须读到（轮询追加内容）。"""
+        path = self.write_script("n = int(input())\nprint(n + 1)\n")
+        stdin_path = os.path.join(self.tmp, "late.txt")
+        io.open(stdin_path, "w").close()
+        out, err = FakeOut(), FakeOut()
+        result: dict[str, int] = {}
+
+        def target() -> None:
+            result["code"] = codepad_runner.run(
+                path, out, err, None, [], "", "", stdin_path
+            )
+
+        worker = threading.Thread(target=target)
+        worker.start()
+        time.sleep(0.2)
+        with io.open(stdin_path, "a", encoding="utf-8") as handle:
+            handle.write("41\n\u0004\n")
+        worker.join(10)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(result.get("code"), 0)
+        self.assertEqual(out.text(), "42\n")
+
+    def test_file_stdin_eot_is_eof(self) -> None:
+        """`\u0004` 代表 EOF：input() 抛 EOFError，而不是一直卡着。"""
+        path = self.write_script("input()\n")
+        stdin_path = os.path.join(self.tmp, "eot.txt")
+        with io.open(stdin_path, "w", encoding="utf-8") as handle:
+            handle.write("\u0004\n")
+        out, err = FakeOut(), FakeOut()
+        code = codepad_runner.run(path, out, err, None, [], "", "", stdin_path)
+        self.assertEqual(code, 1)
+        self.assertIn("EOFError", err.text())
+
+    def test_missing_readLine_is_explained(self) -> None:
+        """R8 删掉 readLine 时，last_error 要给人话解释（1.20.3 的真机现场）。"""
+
+        class NoReadLine:
+            pass
+
+        path = self.write_script("input()\n")
+        out, err = FakeOut(), FakeOut()
+        code = codepad_runner.run(path, out, err, NoReadLine(), [])
+        self.assertEqual(code, 1)
+        self.assertIn("标准输入不可用", codepad_runner.last_error())
+
 
 class TemplateTest(unittest.TestCase):
     """内置示例必须真的能跑 —— 否则用户点开就是一堆报错。"""

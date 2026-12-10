@@ -2,11 +2,13 @@ package com.codepad.codepad
 
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import com.chaquo.python.PyObject
 import com.chaquo.python.Python
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -15,7 +17,8 @@ import java.util.concurrent.TimeUnit
  * Python 运行时桥（channel `codepad/python`）。
  *
  * 用 Chaquopy 把 CPython 嵌进 App：脚本在**进程内的后台线程**执行，
- * 输出通过回调实时转发到 Dart；`input()` 从阻塞队列读（Dart 送行 / EOF）。
+ * 输出写文件由 Kotlin 侧 tail 转发给 Dart；`input()` 读 Dart 追加写入的文件。
+ * （两条通道都走文件，不依赖 Python→Java 的方法回调：R8 会把那种方法删掉。）
  *
  * 与 C 的区别：C 走独立子进程（段错误不影响 App），Python 在进程内 —— 
  * 所以中断靠 Python 侧 settrace 检查停止标志，而不是杀进程。
@@ -93,14 +96,17 @@ class PythonBridge(
                 startRun(File(path), root, argv, result)
             }
 
+            // 标准输入写进文件，Python 侧轮询读取（codepad_runner._FileStdin）。
+            // 不走 Java 回调：release 包里 R8 会删掉只在 Python 侧调用的方法，
+            // 真机上 readLine 直接不存在，input() 必挂。
             "stdin" -> {
                 val text = call.argument<String>("text") ?: ""
-                stdinQueue.offer(text)
+                appendStdin(text + "\n")
                 result.success(true)
             }
 
             "closeStdin" -> {
-                stdinQueue.offer(null)
+                appendStdin("\u0004\n")
                 result.success(true)
             }
 
@@ -159,6 +165,13 @@ class PythonBridge(
         // 界面上只看到「脚本跑完了但一个字都没有」。
         val logFile = File(File(context.cacheDir, "run"), "python-${System.currentTimeMillis()}.log")
         logFile.parentFile?.mkdirs()
+        // 标准输入通道：本次运行专用的追加文件，Python 侧按偏移轮询
+        val stdinFile = File(logFile.parentFile, logFile.name.removeSuffix(".log") + ".in")
+        try {
+            stdinFile.writeText("")
+        } catch (ignored: Exception) {
+        }
+        inputFile = stdinFile
 
         val started = System.currentTimeMillis()
         worker = Thread {
@@ -187,6 +200,7 @@ class PythonBridge(
                     argv.joinToString("\u001f"),
                     root ?: "",
                     logFile.absolutePath,
+                    stdinFile.absolutePath,
                 )
                 exitCode = code.toInt()
                 // 运行期（跨语言调用、文件写入）出的错都记在 last_error 里，
@@ -228,6 +242,8 @@ class PythonBridge(
                     }
                 }
                 logFile.delete()
+                stdinFile.delete()
+                inputFile = null
                 val duration = System.currentTimeMillis() - started
                 val wasCancelled = cancelled
                 worker = null
@@ -350,7 +366,31 @@ class PythonBridge(
         }
     }
 
-    /** 供 Python 调用：阻塞读一行；EOF 返回 null。 */
+    /** 本次运行的标准输入文件（追加写；Python 侧轮询新增内容）。 */
+    @Volatile
+    private var inputFile: File? = null
+
+    /** 往标准输入文件追加一行；没有运行中的任务时静默忽略。 */
+    @Synchronized
+    private fun appendStdin(text: String) {
+        val file = inputFile ?: return
+        try {
+            FileOutputStream(file, true).use { output ->
+                output.write(text.toByteArray(Charsets.UTF_8))
+                output.flush()
+            }
+        } catch (error: Exception) {
+            Log.w("CodePadPython", "写入标准输入失败", error)
+        }
+    }
+
+    /**
+     * 供 Python 调用的老通道（现在只在没有 input 文件时作为兜底）。
+     *
+     * 注意：这个方法**只从 Python 侧调用**，R8 看不出来会整个删掉 ——
+     * `proguard-rules.pro` 里有对应的 -keep，删了就会退化成
+     * AttributeError: 'PyInput' object has no attribute 'readLine'。
+     */
     inner class PyInput {
         @Suppress("unused")
         fun readLine(): String? {

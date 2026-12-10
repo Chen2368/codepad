@@ -63,6 +63,14 @@ android {
         release {
             // 正式签名：与 CI 同一个密钥库，升级不需要卸载。
             signingConfig = signingConfigs.getByName("release")
+            // R8 精简开着（Flutter release 默认如此）。必须配合 proguard-rules.pro
+            // 里的 -keep，否则 Python 侧反射调用的方法会被删掉：input() 报
+            // readLine 不存在、print 也可能静默消失。
+            isMinifyEnabled = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 

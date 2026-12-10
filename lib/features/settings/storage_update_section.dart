@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
@@ -26,6 +24,7 @@ class StorageUpdateSection extends StatefulWidget {
     required this.settings,
     this.bridge,
     this.service,
+    this.documentsPath,
   });
 
   final SettingsController settings;
@@ -35,6 +34,9 @@ class StorageUpdateSection extends StatefulWidget {
 
   /// 测试可注入；默认走真实的 GitHub 检查。
   final UpdateService? service;
+
+  /// 测试可注入的应用文档目录；真机留空，走 path_provider。
+  final String? documentsPath;
 
   @override
   State<StorageUpdateSection> createState() => _StorageUpdateSectionState();
@@ -48,6 +50,10 @@ class _StorageUpdateSectionState extends State<StorageUpdateSection> {
       TextEditingController(text: widget.settings.updateUrl);
 
   String? _projectsPath;
+
+  /// `<应用目录>/CodePad`：恢复 zip 时解压到这里（zip 里第一层是项目名，
+  /// 剥掉后正好剩下 `projects/<id>/…`）。
+  String? _dataPath;
   bool _busy = false;
 
   @override
@@ -64,11 +70,13 @@ class _StorageUpdateSectionState extends State<StorageUpdateSection> {
 
   Future<void> _loadProjectsPath() async {
     try {
-      final Directory docs = await getApplicationDocumentsDirectory();
-      final String path = p.join(docs.path, 'CodePad', 'projects');
+      final String base =
+          widget.documentsPath ?? (await getApplicationDocumentsDirectory()).path;
+      final String data = p.join(base, 'CodePad');
       if (mounted) {
         setState(() {
-          _projectsPath = path;
+          _projectsPath = p.join(data, 'projects');
+          _dataPath = data;
         });
       }
     } on Object {
@@ -122,6 +130,29 @@ class _StorageUpdateSectionState extends State<StorageUpdateSection> {
       actionLabel: '打开下载',
       onAction: () => _bridge.openDownloads(),
     );
+  }
+
+  Future<void> _import() async {
+    final String? target = _dataPath;
+    if (target == null) {
+      _snack('暂时拿不到工程目录');
+      return;
+    }
+    setState(() => _busy = true);
+    final ImportResult? result = await _bridge.importProjectsZip(targetDir: target);
+    if (!mounted) {
+      return;
+    }
+    setState(() => _busy = false);
+    if (result == null) {
+      _snack('恢复失败（桌面环境没有这个能力）');
+      return;
+    }
+    if (result.cancelled) {
+      _snack('已取消选择');
+      return;
+    }
+    _snack('已恢复 ${result.fileCount} 个文件，返回列表就能看到工程');
   }
 
   Future<void> _installFromFile() async {
@@ -226,6 +257,22 @@ class _StorageUpdateSectionState extends State<StorageUpdateSection> {
                     tooltip: '导出',
                     onPressed: _export,
                     icon: const Icon(Icons.archive_outlined, size: 18),
+                  ),
+          ),
+          Divider(height: 1, color: palette.border),
+          ListTile(
+            title: const Text('从 zip 恢复工程'),
+            subtitle: const Text('选一个之前导出的 zip，解压回工程目录（重装、换机后用它找回代码）'),
+            trailing: _busy
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : IconButton(
+                    tooltip: '恢复',
+                    onPressed: _import,
+                    icon: const Icon(Icons.unarchive_outlined, size: 18),
                   ),
           ),
           Divider(height: 1, color: palette.border),

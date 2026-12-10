@@ -35,6 +35,29 @@ class StorageBridge {
     }
   }
 
+  /// 从用户挑的 zip 恢复工程到 [targetDir]（一般传 `<应用目录>/CodePad`）。
+  ///
+  /// 返回 null 表示通道不可用（桌面测试）。
+  Future<ImportResult?> importProjectsZip({required String targetDir}) async {
+    try {
+      final Map<Object?, Object?>? map = await _channel
+          .invokeMapMethod<Object?, Object?>('importZip', <String, Object?>{
+        'targetDir': targetDir,
+      });
+      if (map == null) {
+        return null;
+      }
+      return ImportResult(
+        cancelled: map['cancelled'] != false,
+        fileCount: (map['fileCount'] as int?) ?? 0,
+      );
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
   /// 打开系统的「下载」界面。
   Future<bool> openDownloads() async {
     try {
@@ -99,6 +122,14 @@ class ExportResult {
 
   /// 展示给用户的路径（`Download/CodePad/xxx.zip` 或老系统的绝对路径）。
   final String path;
+  final int fileCount;
+}
+
+/// 恢复结果。
+class ImportResult {
+  const ImportResult({required this.cancelled, required this.fileCount});
+
+  final bool cancelled;
   final int fileCount;
 }
 

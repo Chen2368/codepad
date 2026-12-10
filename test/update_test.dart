@@ -11,7 +11,16 @@ import 'package:flutter_test/flutter_test.dart';
 class _FakeBridge extends StorageBridge {
   int exportCalls = 0;
   int installCalls = 0;
+  int importCalls = 0;
   String? openedUrl;
+  String? importedInto;
+
+  @override
+  Future<ImportResult?> importProjectsZip({required String targetDir}) async {
+    importCalls++;
+    importedInto = targetDir;
+    return const ImportResult(cancelled: false, fileCount: 7);
+  }
 
   @override
   Future<ExportResult?> exportProjectsZip({
@@ -233,6 +242,36 @@ void main() {
       await tester.pump();
 
       expect(settings.updateUrl, 'https://example.com/update.json');
+    });
+  });
+
+  group('从 zip 恢复工程', () {
+    testWidgets('设置页有恢复入口，点击后解压到 CodePad 目录并提示数量', (WidgetTester tester) async {
+      final SettingsController settings = SettingsController();
+      final _FakeBridge bridge = _FakeBridge();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StorageUpdateSection(
+              settings: settings,
+              bridge: bridge,
+              documentsPath: '/tmp/docs',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('从 zip 恢复工程'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('恢复'));
+      await tester.pumpAndSettle();
+
+      expect(bridge.importCalls, 1);
+      // 解压目标是 <应用目录>/CodePad，zip 内第一层（项目名）会被剥掉
+      expect(bridge.importedInto, endsWith('CodePad'));
+      expect(find.textContaining('已恢复 7 个文件'), findsOneWidget);
     });
   });
 }

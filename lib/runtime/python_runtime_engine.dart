@@ -13,7 +13,7 @@ import 'runtime_engine.dart';
 ///
 /// 只用在自检里做对照：设备上读到的版本和这个不一样（或读不到），就说明
 /// APK 里的 Python 代码没被换掉 —— 这时候改代码、改逻辑都是白费力气。
-const String kExpectedRunnerVersion = '1.20.1';
+const String kExpectedRunnerVersion = '1.20.4';
 
 /// Python 运行时引擎：通过 `codepad/python` 通道调用 Chaquopy 嵌入的 CPython。
 ///

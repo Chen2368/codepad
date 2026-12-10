@@ -5,13 +5,16 @@
 设计要点：
 1. **输出重定向**：把 sys.stdout / sys.stderr 换成会回调 Kotlin 的对象，
    这样平板上的控制台能实时看到 print 的内容；
-2. **标准输入**：sys.stdin 从 Kotlin 侧的阻塞队列读（支持 input()）；
+2. **标准输入**：sys.stdin 读 Kotlin 追加写入的文件（支持 input()）；
+   不用 Java 对象回调 —— release 包里 R8 会把只在 Python 侧调用的方法删掉
+   （1.20.3 之前真机上 input() 就报 `readLine` 不存在）；
 3. **可中断**：用 sys.settrace 在执行期间周期性检查停止标志，
    用户点「停止」时抛 KeyboardInterrupt —— 否则死循环的 Python 脚本只能杀 App。
 """
 
 import os
 import sys
+import time
 import traceback
 
 # 停止标志：Kotlin 侧通过 stop() 置位
@@ -19,7 +22,7 @@ _STOP = {"value": False}
 
 # 运行器版本：自检里会读它，用来确认设备上跑的是哪一份 runner
 # （升级后这里还是旧值，就说明 APK 里的 app.imy 没被换掉）
-RUNNER_VERSION = "1.20.1"
+RUNNER_VERSION = "1.20.4"
 
 # 运行期错误：跨语言调用失败时记在这里，Kotlin 跑完会读走并回显，
 # 否则这类错误在 Python 侧被吞掉，界面上只看到「没有输出」。
@@ -165,6 +168,69 @@ class _Reader:
         return True
 
 
+class _FileStdin:
+    """从 Kotlin 追加写入的文件里读标准输入：一行一条，`\u0004` 表示 EOF。
+
+    为什么不用 Java 对象回调：release 包里 R8 会把「只被 Python 调用」的方法
+    当死代码删掉，真机上 `read_line.readLine()` 直接 AttributeError。
+    走文件就完全不依赖跨语言反射，稳定得多。
+    """
+
+    _EOT = "\u0004"
+
+    def __init__(self, path):
+        self._path = path
+        self._offset = 0
+        self._buffer = ""
+
+    def _pump(self):
+        try:
+            with open(self._path, "r", encoding="utf-8", errors="replace") as handle:
+                handle.seek(self._offset)
+                data = handle.read()
+                self._offset = handle.tell()
+                self._buffer += data
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            _note_error("读取标准输入失败：%r" % (error,))
+
+    def _next_line(self):
+        while True:
+            break_at = self._buffer.find("\n")
+            if break_at >= 0:
+                line = self._buffer[:break_at]
+                self._buffer = self._buffer[break_at + 1:]
+                if line == self._EOT:
+                    return None
+                return line
+            if _STOP["value"]:
+                raise KeyboardInterrupt()
+            self._pump()
+            time.sleep(0.02)
+
+    def readline(self, size=-1):
+        line = self._next_line()
+        if line is None:
+            return ""
+        return str(line) + "\n"
+
+    def read(self, size=-1):
+        chunks = []
+        while True:
+            line = self._next_line()
+            if line is None:
+                break
+            chunks.append(str(line) + "\n")
+        return "".join(chunks)
+
+    def readable(self):
+        return True
+
+    def close(self):
+        pass
+
+
 def _tracer(frame, event, arg):
     """每执行一行检查一次停止标志（开销约 5%~20%，换来「可停止」）。"""
     if _STOP["value"] and event == "line":
@@ -172,7 +238,7 @@ def _tracer(frame, event, arg):
     return _tracer
 
 
-def run(path, out_cb, err_cb, read_line, argv, root="", log_path=""):
+def run(path, out_cb, err_cb, read_line, argv, root="", log_path="", input_path=""):
     """执行一个 .py 文件。返回退出码（0 正常，1 异常，130 被中断）。
 
     `log_path` 非空时，stdout/stderr 直接写这个文件（Kotlin 侧 tail 它再转发），
@@ -198,7 +264,19 @@ def run(path, out_cb, err_cb, read_line, argv, root="", log_path=""):
     else:
         sys.stdout = _Writer(out_cb)
         sys.stderr = _Writer(err_cb)
-    sys.stdin = _Reader(read_line)
+    if input_path:
+        sys.stdin = _FileStdin(input_path)
+    else:
+        sys.stdin = _Reader(read_line)
+        # 真机诊断：R8 会把「只被 Python 调用」的 Java 方法删掉，那时 input()
+        # 只会抛 AttributeError: readLine。提前记一句人能看懂的话。
+        try:
+            getattr(read_line, "readLine")
+        except AttributeError:
+            _note_error(
+                "标准输入不可用：Kotlin 侧 readLine 方法不存在（release 精简时被删），"
+                "input() 会失败。"
+            )
     sys.argv = [str(path)] + _to_str_list(argv)
 
     exit_code = 0

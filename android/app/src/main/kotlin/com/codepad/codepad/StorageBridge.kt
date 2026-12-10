@@ -12,10 +12,12 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
@@ -33,6 +35,7 @@ class StorageBridge(
 ) : MethodChannel.MethodCallHandler {
 
     private var pendingResult: MethodChannel.Result? = null
+    private var pendingImportTarget: String? = null
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
@@ -48,6 +51,37 @@ class StorageBridge(
                 } catch (error: Exception) {
                     Log.e(TAG, "导出失败", error)
                     result.error("export_failed", error.message ?: error.toString(), null)
+                }
+            }
+
+            "importZip" -> {
+                // 恢复工程：选一个之前「导出到下载」的 zip，解压回工程目录。
+                // 换签名重装、换设备、误删之后都靠它把工程拿回来。
+                if (pendingResult != null) {
+                    result.error("busy", "已经有一个选择器在等待结果", null)
+                    return
+                }
+                val target = call.argument<String>("targetDir")
+                if (target.isNullOrBlank()) {
+                    result.error("no_target", "缺少目标目录", null)
+                    return
+                }
+                pendingImportTarget = target
+                pendingResult = result
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(
+                        Intent.EXTRA_MIME_TYPES,
+                        arrayOf("application/zip", "application/octet-stream"),
+                    )
+                }
+                try {
+                    activity.startActivityForResult(intent, REQUEST_PICK_ZIP)
+                } catch (error: Exception) {
+                    pendingResult = null
+                    pendingImportTarget = null
+                    result.error("no_file_picker", error.message ?: error.toString(), null)
                 }
             }
 
@@ -172,6 +206,27 @@ class StorageBridge(
 
     /** 供 MainActivity 转发 onActivityResult。 */
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode == REQUEST_PICK_ZIP) {
+            val pending = pendingResult
+            val target = pendingImportTarget
+            pendingResult = null
+            pendingImportTarget = null
+            if (pending == null) {
+                return true
+            }
+            if (resultCode != Activity.RESULT_OK || data?.data == null || target == null) {
+                pending.success(mapOf("cancelled" to true))
+                return true
+            }
+            return try {
+                pending.success(importZip(data.data!!, target))
+                true
+            } catch (error: Exception) {
+                Log.e(TAG, "恢复失败", error)
+                pending.error("import_failed", error.message ?: error.toString(), null)
+                true
+            }
+        }
         if (requestCode != REQUEST_PICK_APK) {
             return false
         }
@@ -267,8 +322,63 @@ class StorageBridge(
         )
     }
 
+    /**
+     * 把 [uri] 指向的 zip 解压进 [targetDir]。
+     *
+     * 导出时的目录布局是 `<zip 名>/<相对路径>`（例如
+     * `CodePad-projects/projects/p-123/files/main.c`），所以这里剥掉第一层，
+     * 剩下的 `projects/...` 正好落回 `<应用目录>/CodePad/` 下。
+     * 只写 `targetDir` 之内的路径（防 zip 里的 `../` 越界）。
+     */
+    private fun importZip(uri: Uri, targetDir: String): Map<String, Any?> {
+        val root = File(targetDir)
+        if (!root.exists()) {
+            root.mkdirs()
+        }
+        val rootPath = root.canonicalPath + File.separator
+        var count = 0
+        activity.contentResolver.openInputStream(uri)?.use { input ->
+            unzip(input, root, rootPath) { count++ }
+        } ?: throw IllegalStateException("读不到这个文件")
+        return mapOf(
+            "cancelled" to false,
+            "fileCount" to count,
+            "targetDir" to root.absolutePath,
+        )
+    }
+
+    private fun unzip(
+        input: InputStream,
+        root: File,
+        rootPath: String,
+        onFile: () -> Unit,
+    ) {
+        ZipInputStream(input).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.isDirectory) {
+                    zip.closeEntry()
+                    continue
+                }
+                // 去掉 zip 名那一层
+                val slash = entry.name.indexOf('/')
+                val name = if (slash > 0) entry.name.substring(slash + 1) else entry.name
+                if (name.isNotEmpty()) {
+                    val out = File(root, name)
+                    if (out.canonicalPath.startsWith(rootPath)) {
+                        out.parentFile?.mkdirs()
+                        FileOutputStream(out).use { output -> zip.copyTo(output) }
+                        onFile()
+                    }
+                }
+                zip.closeEntry()
+            }
+        }
+    }
+
     private companion object {
         const val TAG = "CodePadStorage"
         const val REQUEST_PICK_APK = 4711
+        const val REQUEST_PICK_ZIP = 4712
     }
 }
