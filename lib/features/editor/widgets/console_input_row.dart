@@ -33,12 +33,14 @@ class _ConsoleInputRowState extends State<ConsoleInputRow> {
   }
 
   void _submit() {
-    final String text = _input.text;
     final ValueChanged<String>? handler = widget.onSendInput;
-    if (handler == null || text.isEmpty) {
+    if (handler == null || !widget.enabled) {
       return;
     }
-    handler(text);
+    // 空行也要能发：`input()` / `gets()` 读到的就是一个空串，这是合法输入。
+    // 以前这里拦掉了空串 —— 程序提示「请输入」、用户直接回车却什么都发不出去，
+    // 表现得像卡死。
+    handler(_input.text);
     _input.clear();
   }
 
@@ -71,7 +73,7 @@ class _ConsoleInputRowState extends State<ConsoleInputRow> {
                 isDense: true,
                 border: InputBorder.none,
                 hintText: widget.enabled
-                    ? '程序正在运行，可在此输入一行并回车'
+                    ? '程序运行中：输入一行后回车（空行也能发送）'
                     : '程序运行时可在此输入',
                 hintStyle: TextStyle(
                   fontSize: 11.5,

@@ -2172,3 +2172,36 @@ versionCode 58 / versionName 1.20.4；签名证书 SHA-256 325ebed4…0b63（与
 
 教训：**凡是从 Python 侧调用的 Kotlin 方法都必须 `-keep`**。R8 看不到跨语言调用，
 删掉时不会报错，只在真机上炸。
+
+---
+
+## 第四十九节：1.20.5，交互程序的两个绊脚石
+
+`input()` 本身修好之后（第四十八节），真机上还有两处会让人以为「又坏了」：
+
+1. **空行发不出去**。`console_input_row.dart` 的 `_submit()` 里写着
+   `if (handler == null || text.isEmpty) return;` —— 空串直接 return。
+   可 `input()` / `gets()` 读到空串是完全合法的输入（「一直回车直到空行」这种写法很常见），
+   于是用户看到提示后直接回车，什么都不会发生，表现得像卡死。
+   改成只拦 `handler == null || !enabled`，空串照发。
+2. **等输入时被超时杀掉**。`EditorController` 默认 10 秒运行超时（防死循环），
+   而交互程序几乎必然要等用户打字，超过 10 秒就被 `cancelRun()` 掐掉，
+   控制台报「⏱ 运行超过 10 秒，已自动停止（死循环？）」。用户在慢慢输入，
+   程序却「自己停了」。
+   改法：`sendInput()` 里投递成功后调用 `_armRunTimeout()` 重新计时 ——
+   每次输入都重新给 10 秒，真正的死循环（不收输入）仍然会被掐。
+
+### 测试
+
+`test/run_timeout_test.dart` 用 `_HangingEngine`（`run()` 返回永不完成的 Future）
++ `_FixedFactory`（继承 `RuntimeFactory` 覆盖 `create`）造出「卡在 input() 上的程序」，
+用 `tester.pump(Duration)` 推进假时钟验证：
+
+- 一直不输入 → 11 秒后被取消（基线，保证保护还在）；
+- 第 6 秒送一行 → 再过 6 秒仍然 running，且 `engine.cancelled == false`；
+- 再推 6 秒（距上次输入 12 秒）→ 才被取消。
+
+`test/run_sheet_test.dart` 新增「空行也能发送（input() 读到空串）」。
+
+APK：21 261 383 B，sha256 bb80cb2811a91d1baa92f8e4c18a496e395aff2c42697d90e0172684ac84c1b7，
+versionCode 59 / versionName 1.20.5；证书仍是 325ebed4…0b63。

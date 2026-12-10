@@ -79,6 +79,24 @@ void main() {
       expect(sent, <String>['21']);
     });
 
+    testWidgets('空行也能发送（input() 读到空串）', (WidgetTester tester) async {
+      final List<String> sent = <String>[];
+      await tester.pumpWidget(
+        _wrap(
+          ConsoleInputRow(enabled: true, onSendInput: sent.add),
+        ),
+      );
+
+      // 什么都不输，直接回车 —— 程序里 `input()` 应当读到空串
+      // （先点一下输入框，否则 testTextInput 没有连接上的输入客户端）
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await tester.pump();
+
+      expect(sent, <String>['']);
+    });
+
     testWidgets('未运行时输入框禁用', (WidgetTester tester) async {
       await tester.pumpWidget(
         _wrap(

@@ -418,6 +418,11 @@ class EditorController extends ChangeNotifier {
       return;
     }
     final bool accepted = await engine.writeInput('$line\n');
+    if (accepted) {
+      // 每次送输入都重新计时：交互程序要等用户慢慢打字，
+      // 否则默认 10 秒的「运行超时」会把正在等输入的程序当死循环杀掉。
+      _armRunTimeout();
+    }
     _console.add(ConsoleMessage(text: '› $line', level: ConsoleLevel.input));
     if (!accepted) {
       _appendError('当前程序不接受输入（该引擎不支持标准输入）');
