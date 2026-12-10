@@ -1914,3 +1914,45 @@ sha256 bf9ae84eb0079cd8feb63fb6fec207604b9354f0484b62a54268cd5227f55e82。
 
 教训：**报错行号是最便宜的证据**。加行号会变、改代码行号会挪，所以「行号一模一样」
 几乎可以直接判定「跑的不是你以为的那份代码」，比逐行 review diff 快得多。
+
+---
+
+## 第四十三节：1.19.4，输出改走文件（真机上回调静默失败）
+
+1.19.3 在真机上的自检结果（关键两行）：
+
+```
+CodePad 1.19.3 · 工具链 tcc-0.9.27-p20230415-android-7 · 构建 1.19.3-runner
+[FAIL] python — Python 运行时（嵌入式 CPython）
+（没有输出）
+说明: 脚本跑完了，但输出不是预期的 py=3.x 30（runner=1.19.3 py=3.10.22 …）
+```
+
+结论链：① `构建 1.19.3-runner` + `runner=1.19.3` → 包和新 runner 都到位了；
+② C 的七项输出（`shim=on` / `OK-HELLO` …）能正常回显 → Kotlin→Dart 通道没问题；
+③ Python 脚本 exit 0 却零输出 → 断在 **Python→Java 回调**，即 `PyWriter.write`。
+编辑器里连跑三次同样「✗ 运行失败，退出码 1」且没有任何输出行，也是同一条链断掉。
+
+修法（不再依赖跨语言调用）：
+- `codepad_runner.run(...)` 增加 `log_path` 参数，非空时 `open(log_path, "w", encoding="utf-8", buffering=1)`，
+  `sys.stdout` / `sys.stderr` 都指向这个文件；`_Writer` 改成接受任意 sink（文件或回调）。
+- `PythonBridge.startRun()` 在 `cacheDir/run/python-<ms>.log` 建文件，起 `startOutputTailer()`
+  线程每 60 ms 看一次 `File.length()`，用 `RandomAccessFile` 从上次偏移读新字节；
+  解码只发到最后一个换行，未满一行的尾巴留到下一轮，避免 UTF-8 汉字被切开。
+- 新增 `_LAST_ERROR` / `_note_error()` / `last_error()`：写输出失败、打开/关闭文件失败、
+  用户脚本未捕获异常（`traceback.format_exc()`）都记下来；Kotlin 跑完读 `last_error()`，
+  非空就返回给 Dart 当 `error`，控制台一定看得到。
+- Dart 侧同一个老问题：`MethodChannel("codepad/python")` 的 handler 全局唯一，
+  自检临时建引擎、`dispose()` 里 `setMethodCallHandler(null)` 会把编辑器的输出回调一起摘掉。
+  改成静态 `_owner` + 静态 `_dispatch`，dispose 只在「自己还是属主」时摘。
+
+验证：`scripts/python-runner-test.py` 新增两个用例（`log_path` 时输出进文件、`last_error` 每次清空），
+共 **21 个全过**；`flutter analyze` 无问题；`flutter test` 331 全绿。
+APK 里 `app.imy` 的 `codepad_runner.py` 8 540 B，确认含 `1.19.4` / `log_path` / `last_error`。
+
+APK：21 234 851 B，sha256 23dd0392797d724c0de75b987cc6f1229bf9301ee31d6404834d95d4defe9df2，
+versionCode 53 / versionName 1.19.4 / 仅 arm64-v8a。
+
+教训：**「跑完没输出」要分段排除**。C 的输出正常就把 Kotlin→Dart 摘掉，剩下的只能是
+Python→Java；再用「写文件 + tail」把这条跨语言调用彻底绕开，比继续在 Chaquopy 的回调上猜原因快得多。
+另外，`except Exception: pass` 这种写法把病因藏了整整三个版本 —— 宁可记一条 `_LAST_ERROR`。
